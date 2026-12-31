@@ -1,0 +1,18 @@
+{
+  "name": "mdhtml-mcp",
+  "version": "1.9.7",
+  "private": true,
+  "description": "MCP server for md.html — compile and resolve documents from any MCP client (scaffolded).",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "check": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0"
+  }
+}
