@@ -12,15 +12,25 @@
 
 name = "mdhtml-online"
 main = "src/index.js"
-compatibility_date = "2027-01-01"
+# compatibility_date is validated against the current UTC date on
+# Cloudflare's side; future dates are rejected (error 10021). Any date up
+# to the current UTC date is valid — the current date is what the docs
+# recommend. Bump it deliberately after reviewing the changelog:
+# https://developers.cloudflare.com/workers/configuration/compatibility-flags/
+compatibility_date = "2026-12-31"
+
+# Keep top-level keys ABOVE the [assets] table. In TOML, every key that
+# follows a [table] header belongs to that table: `routes` written after
+# [assets] parses as assets.routes, which wrangler warns about and drops
+# ("Unexpected fields found in assets field: 'routes'") — and the custom
+# domains never attach.
+routes = [
+  { pattern = "mdhtml.online", custom_domain = true },
+  { pattern = "www.mdhtml.online", custom_domain = true }
+]
 
 [assets]
 directory = "../dist/site"
 # Assets first (default behaviour): /, /index.html, /docs/**, /skills/**,
 # /cli/** and /llms.txt are served straight from the asset bundle; only
 # non-asset routes reach the Worker.
-
-routes = [
-  { pattern = "mdhtml.online", custom_domain = true },
-  { pattern = "www.mdhtml.online", custom_domain = true }
-]
