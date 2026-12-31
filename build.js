@@ -9,7 +9,7 @@
  * and dependency map; filesystem enumeration is deliberately never used.
  *
  * Build commands:
- *   node build.js              -> writes ./dist/new.app.md.html
+ *   node build.js              -> writes ./dist/index.html
  *   node build.js --out PATH   -> write somewhere else
  *
  * Containment contract:
@@ -97,7 +97,7 @@ const INLINE_MANIFEST = [
 
 const SHELL = "src/index.html";
 const PACKAGE = "package.json";
-const DEFAULT_OUTPUT = "dist/new.app.md.html";
+const DEFAULT_OUTPUT = "dist/index.html";
 const EXPECTED_SCRIPT_BLOCKS = 6; /* compiled config, boot, default doc, marked, purify, app */
 
 function fail(msg) {

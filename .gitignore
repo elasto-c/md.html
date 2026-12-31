@@ -1,6 +1,14 @@
-# The assembled artifact is COMMITTED at dist/markdown_webbook.html.
-# `node build.js` reproduces it byte-identically from the sources under
-# src/ — CI rebuilds and fails on any drift (see .github/workflows/ci.yml).
+# dist/ is the single output root (1.9.7 organisation). Everything the
+# project emits lands here, but only the canonical artifact is committed
+# (negated below) — CI rebuilds it and fails on any drift
+# (see .github/workflows/ci.yml). dist/site/ (the assembled mdhtml.online
+# payload) and dist/cli/ (release binaries) are generated locally.
+dist/*
+!dist/index.html
+
+# The build-wired app shell staged for go:embed (cli/scripts/build-all.sh
+# copies dist/index.html here immediately before building the CLI).
+cli/internal/artifact/shell.html
 
 # Dependencies (only needed for the verification harness)
 node_modules/
