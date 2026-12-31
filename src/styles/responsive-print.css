@@ -3,22 +3,27 @@
                capabilities (hover, pointer precision, reduced motion) are
                resolved once by the boot script and mirrored onto <html>
                as data attributes; these attribute selectors carry the
-               same adaptivity. Touch controls use 44px targets where the
-               component layout permits; the toolbar and back-to-top remain
-               38px, while the TOC's 31px rows and 24px disclosure hit area
-               retain the reader's compact outline geometry. This is the
-               single canonical copy of the coarse-pointer size rule. */
+               same adaptivity. Touch: 44px targets for controls, no
+               sticky hover (§10) — except the toolbar's icon buttons
+               and the back-to-top control, which hold their deliberate
+               38px on every pointer class (1.9.5), and the contents
+               drawer, whose parity contract is pinned by V16 below.
+               This is the single canonical copy of the coarse-pointer
+               size rule. */
             html[data-pointer="coarse"] .btn:not(.toolbar-icon-btn) {
                 width: var(--control-size);
                 height: var(--control-size);
             }
-            /* The TOC keeps one visual geometry on every form factor.
-               Its row links are already comfortably larger than the 24px
-               minimum target, and parent disclosure buttons use a 24px hit
-               box around an 18px visible plate (implemented in chrome.css).
-               Do not grow the shared icon slot or row height for coarse
-               pointers: doing so changes every indent and the vertical
-               rhythm of the outline on phones and tablets. */
+            /* The contents drawer has NO capability rules at all: it
+               renders pixel-identically on every pointer class (the
+               1.9.5 parity contract, pinned by V16). Its touch
+               affordance is pointer-agnostic and lives in chrome.css —
+               the 18px disclosure plate carries an invisible 24px hit
+               area — so there is nothing to fork here. A pre-1.9.5
+               leftover trio in this block (24px icon slot, 44px rows,
+               re-padded links) made touch devices drift from the
+               desktop column while every media-query check stayed
+               green; keeping this sheet outline-free is the fix. */
             html[data-hover="none"] .btn:hover {
                 background-color: transparent;
                 color: var(--icon-color);

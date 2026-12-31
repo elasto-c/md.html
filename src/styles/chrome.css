@@ -393,50 +393,42 @@
             }
             /* Parents carry a filled chevron plate; the chevron points
                down while expanded and rotates to the right (collapsed)
-               with the app's standard control timing. */
+               with the app's standard control timing. The plate is the
+               shared 18px slot on every pointer class, but the tappable
+               target is 24px (the WCAG 2.5.8 floor): an invisible
+               ::before extends the button's hit area 3px past the plate
+               on each side without moving anything the eye can see, so
+               touch devices need no capability fork for the outline. */
             .toc-toggle {
-                /* The button's 24px hit box is centred over the shared
-                   18px icon slot. Negative side margins keep its flex
-                   contribution at exactly --toc-icon-slot, so parent and
-                   leaf labels remain on the same text grid. The visible
-                   plate is drawn separately at 18px below. */
-                flex: 0 0 24px;
-                width: 24px;
-                height: 24px;
-                margin-inline: -3px;
                 position: relative;
+                flex: 0 0 var(--toc-icon-slot);
+                width: var(--toc-icon-slot);
+                height: var(--toc-icon-slot);
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
                 padding: 0;
                 border: 0;
                 border-radius: 5px;
-                background: transparent;
+                background: var(--btn-plate);
                 color: var(--icon-color);
                 cursor: pointer;
-                transition: color 0.15s ease;
+                transition: background-color 0.15s ease, color 0.15s ease;
             }
             .toc-toggle::before {
                 content: "";
                 position: absolute;
-                inset: 3px;
-                border-radius: 5px;
-                background: var(--btn-plate);
-                transition: background-color 0.15s ease;
+                inset: -3px;
             }
             .toc-toggle:hover {
-                color: var(--icon-hover);
-            }
-            .toc-toggle:hover::before {
                 background: var(--btn-hover);
+                color: var(--icon-hover);
             }
             .toc-toggle:focus-visible {
                 outline: 2px solid var(--accent-color);
                 outline-offset: 1px;
             }
             .toc-chevron {
-                position: relative;
-                z-index: 1;
                 width: 12px;
                 height: 12px;
                 fill: none;
@@ -618,7 +610,10 @@
                rendering (1.9.5): the outline column, its insets and its
                one-line ellipsized labels are pixel-identical on every
                form factor — long labels truncate here exactly as they do
-               in the resizable drawer. */
+               in the resizable drawer, and the capability sheet carries
+               no outline rules either, so touch devices render this
+               same column (the 24px disclosure hit area is built into
+               the plate on every pointer class; V16 pins the parity). */
             @media (max-width: 1024px) {
                 .toc-sidebar {
                     width: 100%;
