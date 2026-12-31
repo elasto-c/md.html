@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * Markdown Webbook — dependency-free single-file assembler. Requires Node.js >= 16.
+ * md.html — dependency-free single-file assembler. Requires Node.js >= 16.
  *
  * The application is maintained as ordered source fragments under
  * src/js/app/. They share one private IIFE at runtime: build.js concatenates
@@ -9,7 +9,7 @@
  * and dependency map; filesystem enumeration is deliberately never used.
  *
  * Build commands:
- *   node build.js              -> writes ./dist/markdown_webbook.html
+ *   node build.js              -> writes ./dist/new.app.md.html
  *   node build.js --out PATH   -> write somewhere else
  *
  * Containment contract:
@@ -41,15 +41,16 @@ const APP_MODULES = [
     "src/js/app/index.js",
     "src/js/app/core/utilities.js",
     "src/js/app/core/slugger.js",
+    "src/js/app/core/config.js",
+    "src/js/app/core/session.js",
+    "src/js/app/core/settings.js",
     "src/js/app/markdown/engine.js",
     "src/js/app/markdown/source-scanner.js",
     "src/js/app/markdown/sanitizer.js",
     "src/js/app/markdown/highlighter.js",
     "src/js/app/markdown/enhancer.js",
     "src/js/app/markdown/parser.js",
-    "src/js/app/persistence/storage.js",
     "src/js/app/documents/source.js",
-    "src/js/app/persistence/settings.js",
     "src/js/app/documents/exporter.js",
     "src/js/app/documents/publication.js",
     "src/js/app/documents/media-tools.js",
@@ -96,8 +97,8 @@ const INLINE_MANIFEST = [
 
 const SHELL = "src/index.html";
 const PACKAGE = "package.json";
-const DEFAULT_OUTPUT = "dist/markdown_webbook.html";
-const EXPECTED_SCRIPT_BLOCKS = 5; /* boot, default doc, marked, purify, app */
+const DEFAULT_OUTPUT = "dist/new.app.md.html";
+const EXPECTED_SCRIPT_BLOCKS = 6; /* compiled config, boot, default doc, marked, purify, app */
 
 function fail(msg) {
     console.error("build: FATAL — " + msg);
@@ -308,8 +309,8 @@ if (/<script\b[^>]*\bsrc\s*=/i.test(html)) {
 if (/<link\b[^>]*\brel\s*=\s*["'][^"']*stylesheet[^"']*["'][^>]*\bhref\s*=/i.test(html)) {
     fail("the standalone artifact must not request an external stylesheet");
 }
-if (!html.includes("window.MDWebbook = {")) {
-    fail("the public window.MDWebbook test interface is missing");
+if (!html.includes("window.MDHtml = {")) {
+    fail("the public window.MDHtml test interface is missing");
 }
 
 /* -------------------------------------------------------------- 5. write */
