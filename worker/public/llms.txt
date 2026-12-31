@@ -1,0 +1,31 @@
+# md.html
+
+> md.html is a self-contained Markdown reader and publisher in one
+> standalone HTML file. Documents compile to two artifact profiles —
+> .app.md.html (full) and .md.html (publish) — that render entirely in
+> the reader's browser with no backend, no account and no persistence.
+> The application is served at the root of this site.
+
+## Docs
+
+- [User guide](https://mdhtml.online/docs/USER_GUIDE.md): reading, importing, exporting, the Web Boot API
+- [Configuration precedence](https://mdhtml.online/docs/api/config-precedence.md): the five sources and chains, normative
+- [Web Boot API](https://mdhtml.online/docs/api/boot-api.md): fragment parameters and per-profile capabilities
+- [CLI reference](https://mdhtml.online/docs/api/cli.md): the mdhtml compiler driver (scaffolded)
+- [Architecture](https://mdhtml.online/docs/ARCHITECTURE.md): module map, boot sequence, the compile contract
+- [Version specs](https://mdhtml.online/docs/spec/v1.9.7.md): the normative specification of the current version
+- [Reports](https://mdhtml.online/docs/reports/md.html-v1.9.7-implementation-report.md): per-version implementation and verification history
+
+## Tools
+
+- [App](https://mdhtml.online/): open the reader in a browser — the served page is the standalone artifact itself
+- [Skill: mdhtml-author](https://mdhtml.online/skills/mdhtml-author/SKILL.md): author and compile md.html documents from an agent harness
+
+## Downloads
+
+- [Latest release](https://github.com/elasto-c/md.html/releases): the versioned artifact and its SHA-256 checksum
+- [Source](https://github.com/elasto-c/md.html): the repository, with AGENTS.md for AI agents
+
+Notes: the mdhtml CLI binaries (/cli/) and the MCP server (/mcp) are
+scaffolded and ship in later phases; this index will list them the day
+they go live.

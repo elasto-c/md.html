@@ -1,0 +1,7 @@
+# robots.txt — mdhtml.online
+# Deliberately permissive, AI crawlers included: this site exists partly
+# FOR machines (llms.txt, /skills/, /docs/). Blocking crawlers would
+# contradict the product.
+
+User-agent: *
+Allow: /

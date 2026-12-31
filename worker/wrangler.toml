@@ -1,0 +1,26 @@
+# mdhtml.online — Cloudflare Worker
+#
+# Assets (the assembled dist/site/ payload) are served directly for
+# matching GET/HEAD requests; the Worker below runs for everything else
+# (today: /mcp, the MCP route, and non-asset 404 handling).
+#
+# Deploy (from the repository root, after `node tools/assemble_site.js`):
+#   npx wrangler deploy --config worker/wrangler.toml
+#
+# The mdhtml.online domain is registered on Cloudflare; the custom-domain
+# routes below attach it to this Worker at deploy time.
+
+name = "mdhtml-online"
+main = "src/index.js"
+compatibility_date = "2027-01-01"
+
+[assets]
+directory = "../dist/site"
+# Assets first (default behaviour): /, /index.html, /docs/**, /skills/**,
+# /cli/** and /llms.txt are served straight from the asset bundle; only
+# non-asset routes reach the Worker.
+
+routes = [
+  { pattern = "mdhtml.online", custom_domain = true },
+  { pattern = "www.mdhtml.online", custom_domain = true }
+]
