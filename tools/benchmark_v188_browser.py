@@ -9,7 +9,7 @@ import os
 from playwright.sync_api import sync_playwright
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-ARTIFACT = os.path.join(ROOT, "dist", "markdown_webbook.html")
+ARTIFACT = os.path.join(ROOT, "dist", "new.app.md.html")
 FILE = "file://" + ARTIFACT
 HTML = open(ARTIFACT, "r", encoding="utf-8").read()
 BOOTSTRAP = """<script>(() => {
@@ -36,7 +36,7 @@ def main():
             page.close()
             page = browser.new_page(viewport={"width": 1100, "height": 900})
             page.set_content(HTML.replace("<head>", "<head>" + BOOTSTRAP, 1), wait_until="domcontentloaded")
-        page.wait_for_function("() => window.MDWebbook && MDWebbook.version === '1.8.8'")
+        page.wait_for_function("() => window.MDHtml && MDHtml.version === '1.8.8'")
         print("Browser: " + page.evaluate("navigator.userAgent"))
         print("file:// execution: " + ("yes" if file_ok else "blocked; benchmarked exact artifact via set_content"))
         results = page.evaluate("""() => {
@@ -48,16 +48,16 @@ def main():
                 let source = '';
                 while (enc.encode(source).length < target) source += unit;
                 const bytes = enc.encode(source).length;
-                MDWebbook.openMarkdown(source);
+                MDHtml.openMarkdown(source);
                 const times = [];
                 let marks = 0;
                 for (let i=0; i<4; i++) {
                     const start = performance.now();
-                    const result = MDWebbook.find.run('needle');
+                    const result = MDHtml.find.run('needle');
                     times.push(performance.now() - start);
                     marks = result.count;
                 }
-                MDWebbook.find.close();
+                MDHtml.find.close();
                 times.sort((a,b)=>a-b);
                 rows.push({bytes, medianMs:+((times[1]+times[2])/2).toFixed(2), marks,
                     remainingMarks:document.querySelectorAll('#content mark.find-hl').length});

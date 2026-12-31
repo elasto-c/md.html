@@ -3,7 +3,7 @@ import os
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-html_path = ROOT / "dist" / "markdown_webbook.html"
+html_path = ROOT / "dist" / "new.app.md.html"
 checks = []
 errors = []
 
@@ -21,20 +21,20 @@ with sync_playwright() as p:
     storage_script = """<script>(() => { const data = Object.create(null); const storage = { setItem(k,v){data[String(k)]=String(v)}, getItem(k){return Object.prototype.hasOwnProperty.call(data,String(k))?data[String(k)]:null}, removeItem(k){delete data[String(k)]}, clear(){Object.keys(data).forEach(k=>delete data[k])}, key(i){return Object.keys(data)[i] ?? null} }; Object.defineProperty(storage,'length',{get(){return Object.keys(data).length}}); Object.defineProperty(window,'localStorage',{configurable:true,value:storage}); })();</script>"""
     html = html_path.read_text(encoding='utf-8').replace('<head>', '<head>' + storage_script, 1)
     page.set_content(html, wait_until='load')
-    page.wait_for_function("() => !!window.MDWebbook && !!window.MDWebbook.version")
-    check('app boots from standalone file', page.evaluate('MDWebbook.version') == '1.9.2', str(page.evaluate('MDWebbook.version')))
+    page.wait_for_function("() => !!window.MDHtml && !!window.MDHtml.version")
+    check('app boots from standalone file', page.evaluate('MDHtml.version') == '1.9.2', str(page.evaluate('MDHtml.version')))
 
-    page.evaluate("MDWebbook.openMarkdown('---\\ntitle: Modal test\\nauthor: Test Author\\ndate: 2021-08-09\\n---\\n\\n# Modal test\\n\\nBody text.')")
+    page.evaluate("MDHtml.openMarkdown('---\\ntitle: Modal test\\nauthor: Test Author\\ndate: 2021-08-09\\n---\\n\\n# Modal test\\n\\nBody text.')")
     page.wait_for_timeout(120)
 
     # URL importer: generic form primitive, bare input, no meta-specific components or inline statuses.
-    page.evaluate('MDWebbook.openUrlDialog.open()')
+    page.evaluate('MDHtml.openUrlDialog.open()')
     url_state = page.evaluate("""() => {
       const input = document.getElementById('mfu-url');
       const style = getComputedStyle(input);
       const rowStyle = getComputedStyle(input.closest('.openurl-row'));
       return {
-        open: MDWebbook.openUrlDialog.state().open,
+        open: MDHtml.openUrlDialog.state().open,
         type: input.type,
         required: input.required,
         generic: input.classList.contains('form-control'),
@@ -79,13 +79,13 @@ with sync_playwright() as p:
     page.wait_for_function("() => document.getElementById('toast').classList.contains('show')")
     url_toast = page.evaluate("""() => ({message:document.getElementById('toast-message').textContent,
       toastVisible:document.getElementById('toast').classList.contains('show'),
-      dialogOpen:MDWebbook.openUrlDialog.state().open,
+      dialogOpen:MDHtml.openUrlDialog.state().open,
       dialogText:document.getElementById('openurl-panel').innerText})""")
     check('URL validation feedback appears only in the global toast', url_toast['toastVisible'] and 'http(s)' in url_toast['message'].lower() and url_toast['dialogOpen'] and url_toast['message'] not in url_toast['dialogText'], str(url_toast))
-    page.evaluate('MDWebbook.openUrlDialog.close(); MDWebbook.testing.toastDismiss();')
+    page.evaluate('MDHtml.openUrlDialog.close(); MDHtml.testing.toastDismiss();')
 
     # Metadata: unique label/layout variants, shared field controls, native date pickers.
-    page.evaluate('MDWebbook.metaDialog.open()')
+    page.evaluate('MDHtml.metaDialog.open()')
     page.locator('#meta-edit').click()
     meta_state = page.evaluate("""() => {
       const ids = ['mf-title','mf-author','mf-desc','mf-date','mf-modified','mf-canonical'];
@@ -94,7 +94,7 @@ with sync_playwright() as p:
         return {id, type:el.type, generic:el.classList.contains('form-control'), metadata:el.classList.contains('meta-edit-control'),
           wrapper:!!el.closest('.form-field.meta-edit-field'), padding:style.padding, border:style.borderWidth};
       });
-      return {open:MDWebbook.metaDialog.state().open, mode:MDWebbook.metaDialog.state().mode, controls,
+      return {open:MDHtml.metaDialog.state().open, mode:MDHtml.metaDialog.state().mode, controls,
         labels:ids.every(id => document.querySelector('label[for="'+id+'"]')),
         inlineFeedback:!!document.querySelector('.meta-feedback, #meta-feedback, #meta-read-feedback')};
     }""")
@@ -125,11 +125,11 @@ with sync_playwright() as p:
     try:
         page.wait_for_function("() => document.getElementById('toast-message').textContent === 'Changes saved.'", timeout=2500)
     except Exception:
-        print('DEBUG after save:', page.evaluate("() => ({state:MDWebbook.metaDialog.state(), toast:document.getElementById('toast-message').textContent, error:document.getElementById('toast').className, form:document.getElementById('meta-form').outerHTML.slice(0,200), values:['mf-title','mf-date','mf-modified','mf-canonical'].map(id=>[id,document.getElementById(id).value,document.getElementById(id).dataset.legacyValue]), stored:MDWebbook.testing.docPrefGet('meta',{})})"))
+        print('DEBUG after save:', page.evaluate("() => ({state:MDHtml.metaDialog.state(), toast:document.getElementById('toast-message').textContent, error:document.getElementById('toast').className, form:document.getElementById('meta-form').outerHTML.slice(0,200), values:['mf-title','mf-date','mf-modified','mf-canonical'].map(id=>[id,document.getElementById(id).value,document.getElementById(id).dataset.legacyValue]), stored:MDHtml.testing.docPrefGet('meta',{})})"))
         raise
-    save_state = page.evaluate("""() => ({state:MDWebbook.metaDialog.state(), backdropHidden:document.getElementById('meta-backdrop').hidden,
-      mode:MDWebbook.metaDialog.state().mode, toast:document.getElementById('toast-message').textContent,
-      modalText:document.getElementById('meta-panel').innerText, stored:MDWebbook.testing.docPrefGet('meta',{})})""")
+    save_state = page.evaluate("""() => ({state:MDHtml.metaDialog.state(), backdropHidden:document.getElementById('meta-backdrop').hidden,
+      mode:MDHtml.metaDialog.state().mode, toast:document.getElementById('toast-message').textContent,
+      modalText:document.getElementById('meta-panel').innerText, stored:MDHtml.testing.docPrefGet('meta',{})})""")
     check('Metadata Save keeps dialog open and reports success only through toast', save_state['state']['open'] and save_state['mode']=='read' and not save_state['backdropHidden'] and save_state['toast']=='Changes saved.' and save_state['toast'] not in save_state['modalText'], str(save_state))
     check('Native date values persist in ISO form', save_state['stored'].get('date') == '2024-02-29' and save_state['stored'].get('modified') == '2024-03-01', str(save_state['stored']))
 
@@ -138,33 +138,33 @@ with sync_playwright() as p:
     page.locator('#mf-canonical').fill('javascript:alert(1)')
     page.locator('#meta-save').click()
     page.wait_for_function("() => document.getElementById('toast').classList.contains('show') && document.getElementById('toast').classList.contains('is-error')")
-    validation_state = page.evaluate("""() => ({state:MDWebbook.metaDialog.state(), toast:document.getElementById('toast-message').textContent,
+    validation_state = page.evaluate("""() => ({state:MDHtml.metaDialog.state(), toast:document.getElementById('toast-message').textContent,
       modalText:document.getElementById('meta-panel').innerText, inline:!!document.querySelector('.meta-feedback, #meta-feedback, #meta-read-feedback')})""")
     check('Metadata validation is toast-only and leaves editor open', validation_state['state']['open'] and validation_state['state']['mode']=='edit' and 'HTTP or HTTPS' in validation_state['toast'] and not validation_state['inline'] and validation_state['toast'] not in validation_state['modalText'], str(validation_state))
 
     # Cancel returns to readable mode and keeps the modal open.
     page.locator('#meta-cancel').click()
-    cancel_state = page.evaluate("({state:MDWebbook.metaDialog.state(), hidden:document.getElementById('meta-backdrop').hidden})")
+    cancel_state = page.evaluate("({state:MDHtml.metaDialog.state(), hidden:document.getElementById('meta-backdrop').hidden})")
     check('Metadata Cancel returns to read state without closing modal', cancel_state['state']['open'] and cancel_state['state']['mode']=='read' and not cancel_state['hidden'], str(cancel_state))
-    page.evaluate('MDWebbook.metaDialog.close()')
+    page.evaluate('MDHtml.metaDialog.close()')
 
     # Malformed historical dates are preserved untouched, then cleared by real date input interaction.
-    page.evaluate("MDWebbook.openMarkdown('---\\ntitle: Legacy date\\ndate: 2021/13/45\\n---\\n\\n# Legacy date')")
+    page.evaluate("MDHtml.openMarkdown('---\\ntitle: Legacy date\\ndate: 2021/13/45\\n---\\n\\n# Legacy date')")
     page.wait_for_timeout(120)
-    page.evaluate('MDWebbook.metaDialog.open()')
+    page.evaluate('MDHtml.metaDialog.open()')
     page.locator('#meta-edit').click()
     legacy_state = page.evaluate("({type:document.getElementById('mf-date').type,value:document.getElementById('mf-date').value,legacy:document.getElementById('mf-date').dataset.legacyValue})")
     check('Malformed legacy date remains safely preserved behind native date picker', legacy_state == {'type':'date','value':'','legacy':'2021/13/45'}, str(legacy_state))
     page.locator('#meta-save').click()
-    page.wait_for_function("() => MDWebbook.metaDialog.state().mode === 'read'")
-    preserved = page.evaluate("MDWebbook.testing.docPrefGet('meta',{}).date")
+    page.wait_for_function("() => MDHtml.metaDialog.state().mode === 'read'")
+    preserved = page.evaluate("MDHtml.testing.docPrefGet('meta',{}).date")
     check('Unedited legacy date survives metadata Save', preserved == '2021/13/45', str(preserved))
     page.locator('#meta-edit').click()
     page.locator('#mf-date').fill('2024-12-16')
     page.locator('#meta-save').click()
-    replaced = page.evaluate("MDWebbook.testing.docPrefGet('meta',{}).date")
+    replaced = page.evaluate("MDHtml.testing.docPrefGet('meta',{}).date")
     check('Native date picker selection replaces legacy date', replaced == '2024-12-16', str(replaced))
-    page.evaluate('MDWebbook.metaDialog.close()')
+    page.evaluate('MDHtml.metaDialog.close()')
 
     # Successful URL import announces the committed document via the global toast.
     # Hold the mocked fetch briefly to inspect the busy state before resolving it.
@@ -172,11 +172,11 @@ with sync_playwright() as p:
       window.__resolveMockFetch = null;
       window.fetch = () => new Promise(resolve => { window.__resolveMockFetch = resolve; });
     }""")
-    page.evaluate('MDWebbook.testing.toastDismiss(); MDWebbook.openUrlDialog.open()')
+    page.evaluate('MDHtml.testing.toastDismiss(); MDHtml.openUrlDialog.open()')
     page.locator('#mfu-url').fill('https://example.test/remote-book.md')
     page.locator('#openurl-open').click()
-    page.wait_for_function("() => MDWebbook.openUrlDialog.state().busy", timeout=2500)
-    busy_import_state = page.evaluate("""() => ({busy:MDWebbook.openUrlDialog.state().busy,
+    page.wait_for_function("() => MDHtml.openUrlDialog.state().busy", timeout=2500)
+    busy_import_state = page.evaluate("""() => ({busy:MDHtml.openUrlDialog.state().busy,
       toastVisible:document.getElementById('toast').classList.contains('show'),
       inlineStatus:!!document.querySelector('#openurl-status'),
       inlineFeedback:/fetching|loading|failed|error|opened/i.test(document.getElementById('openurl-panel').innerText),
@@ -195,10 +195,10 @@ Imported body.`;
         status:200, headers:{'content-type':'text/markdown'}
       }));
     }""")
-    page.wait_for_function("() => !MDWebbook.openUrlDialog.state().busy && !MDWebbook.openUrlDialog.state().open && document.getElementById('toast-message').textContent === 'Opened \"Remote article\"'", timeout=5000)
-    import_state = page.evaluate("""() => ({open:MDWebbook.openUrlDialog.state().open, busy:MDWebbook.openUrlDialog.state().busy,
+    page.wait_for_function("() => !MDHtml.openUrlDialog.state().busy && !MDHtml.openUrlDialog.state().open && document.getElementById('toast-message').textContent === 'Opened \"Remote article\"'", timeout=5000)
+    import_state = page.evaluate("""() => ({open:MDHtml.openUrlDialog.state().open, busy:MDHtml.openUrlDialog.state().busy,
       toast:document.getElementById('toast-message').textContent,
-      source:MDWebbook.imports.current().source})""")
+      source:MDHtml.imports.current().source})""")
     check('Successful URL import reports completion only through global toast', not import_state['open'] and not import_state['busy'] and import_state['toast'] == 'Opened \"Remote article\"' and 'Imported body.' in import_state['source'], str(import_state))
 
     browser.close()

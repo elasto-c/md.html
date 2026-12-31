@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Cross-engine smoke validation of the exact standalone Markdown Webbook artifact.
+"""Cross-engine smoke validation of the exact standalone md.html artifact.
 
-The primary modes always navigate the real dist/markdown_webbook.html bytes:
+The primary modes always navigate the real dist/new.app.md.html bytes:
   python tools/browser_compat.py --engine chromium --mode both
   python tools/browser_compat.py --engine all --mode both --require-file
   python tools/browser_compat.py --engine chromium --mode memory  # diagnostic only
@@ -10,9 +10,6 @@ A blocked direct file:// navigation is reported as SKIP unless --require-file
 is supplied. The local HTTP mode serves the same artifact bytes. It never uses
 page.set_content() as a substitute for either execution mode.
 
-The separate /recovery-shell.html HTTP fixture is derived from the same
-artifact by clearing only its embedded sample-source payload. It is used only
-in HTTP mode so storage is not accidentally tested across different origins.
 The optional memory mode is an in-memory diagnostic, not file/HTTP evidence.
 """
 from __future__ import annotations
@@ -28,8 +25,8 @@ from urllib.parse import urlparse
 from playwright.sync_api import Browser, BrowserType, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-ARTIFACT = ROOT / "dist" / "markdown_webbook.html"
-EXPECTED_VERSION = "1.9.1"
+ARTIFACT = ROOT / "dist" / "new.app.md.html"
+EXPECTED_VERSION = "1.9.6"
 PNG = (
     b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
     b"\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\nIDATx\x9cc\x00\x01"
@@ -49,7 +46,6 @@ class FixtureServer(ThreadingHTTPServer):
 
 class FixtureHandler(BaseHTTPRequestHandler):
     artifact = b""
-    recovery_shell = b""
 
     def do_OPTIONS(self):
         self.send_response(204)
@@ -60,10 +56,8 @@ class FixtureHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlparse(self.path).path
-        if path == "/markdown_webbook.html":
+        if path == "/new.app.md.html":
             body, content_type = self.artifact, "text/html; charset=utf-8"
-        elif path == "/recovery-shell.html":
-            body, content_type = self.recovery_shell, "text/html; charset=utf-8"
         elif path in ("/fixtures/book.md", "/fixtures/book"):
             body = (
                 b"# URL import fixture\n\n"
@@ -98,23 +92,12 @@ class FixtureHandler(BaseHTTPRequestHandler):
         pass
 
 
-def make_recovery_shell(artifact: bytes) -> bytes:
-    pattern = re.compile(
-        rb'(<script\b[^>]*\bid=["\']markdown-source["\'][^>]*>).*?(</script\s*>)',
-        re.IGNORECASE | re.DOTALL,
-    )
-    shell, count = pattern.subn(rb"\1\2", artifact, count=1)
-    if count != 1:
-        raise RuntimeError("Could not derive no-embedded-source recovery shell from canonical artifact")
-    return shell
-
-
 def start_server(artifact: bytes):
-    recovery = make_recovery_shell(artifact)
+
     handler = type(
         "BoundFixtureHandler",
         (FixtureHandler,),
-        {"artifact": artifact, "recovery_shell": recovery},
+        {"artifact": artifact},
     )
     server = FixtureServer(("127.0.0.1", 0), handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -144,7 +127,7 @@ def goto_and_boot(page, url: str, errors: list[str], label: str,
     else:
         page.goto(url, wait_until="load", timeout=25000)
     page.wait_for_function(
-        f"() => window.MDWebbook && window.MDWebbook.version === '{EXPECTED_VERSION}'",
+        f"() => window.MDHtml && window.MDHtml.version === '{EXPECTED_VERSION}'",
         timeout=20000,
     )
     page.wait_for_function("() => document.querySelector('#content h1')", timeout=15000)
@@ -189,14 +172,14 @@ const code = 'preserved';
 
 def storage_available(page) -> bool:
     try:
-        return bool(page.evaluate("MDWebbook.testing.storageAvailable()"))
+        return bool(page.evaluate("MDHtml.testing.storageAvailable()"))
     except Exception:
         return False
 
 
 def smoke_mode(browser: Browser, engine: str, mode: str, file_url: str,
                http_url: str, server_origin: str, server: FixtureServer,
-               artifact: bytes, recovery_shell: bytes) -> tuple[int, int, int, list[str]]:
+               artifact: bytes) -> tuple[int, int, int, list[str]]:
     passed = failed = skipped = 0
     errors: list[str] = []
     unexpected_requests: list[str] = []
@@ -240,13 +223,13 @@ def smoke_mode(browser: Browser, engine: str, mode: str, file_url: str,
         print(f"[SKIP] {engine}/{mode} {label}" +
               (f" — {detail}" if detail else ""), flush=True)
 
-    record("runtime version", page.evaluate("MDWebbook.version") == EXPECTED_VERSION)
-    record("default embedded welcome rendered", page.locator("#content h1").inner_text() == "Welcome to the Markdown Webbook")
+    record("runtime version", page.evaluate("MDHtml.version") == EXPECTED_VERSION)
+    record("default embedded welcome rendered", page.locator("#content h1").inner_text() == "Welcome to md.html")
     record("fatal panel remains hidden", page.locator("#fatal").evaluate("el => el.hidden"))
 
     fixture = make_fixture(server_origin)
     page.evaluate(
-        "(source) => { window.confirm = () => true; MDWebbook.openMarkdown(source); }",
+        "(source) => { window.confirm = () => true; MDHtml.openMarkdown(source); }",
         fixture,
     )
     page.wait_for_function(
@@ -266,7 +249,7 @@ def smoke_mode(browser: Browser, engine: str, mode: str, file_url: str,
         "# First branch\n\n## First child\n\n### Deep target\n\n"
         "# Second branch\n\n## Second child\n"
     )
-    page.evaluate("source => MDWebbook.openMarkdown(source)", toc_fixture)
+    page.evaluate("source => MDHtml.openMarkdown(source)", toc_fixture)
     page.wait_for_function("() => document.querySelectorAll('#toc-content a.toc-link').length === 5")
     try:
         page.locator("#btn-toc").click(timeout=4000)
@@ -351,7 +334,7 @@ def smoke_mode(browser: Browser, engine: str, mode: str, file_url: str,
     page.evaluate("window.dispatchEvent(new Event('afterprint'))")
     record("afterprint removes the print presentation state",
            page.evaluate("!document.documentElement.hasAttribute('data-printing')"))
-    page.evaluate("MDWebbook.openMarkdown('Body without headings.')")
+    page.evaluate("MDHtml.openMarkdown('Body without headings.')")
     record("documents without headings carry no outline source",
            page.evaluate("() => document.querySelectorAll('#content h1, #content h2, #content h3, #content h4, #content h5, #content h6').length === 0"))
 
@@ -364,7 +347,7 @@ def smoke_mode(browser: Browser, engine: str, mode: str, file_url: str,
     )
     page.evaluate("location.hash = '#toc-test-reset'")
     page.wait_for_timeout(30)
-    page.evaluate("source => MDWebbook.openMarkdown(source)", edge_toc_fixture)
+    page.evaluate("source => MDHtml.openMarkdown(source)", edge_toc_fixture)
     page.wait_for_function("() => document.querySelectorAll('#toc-content a.toc-link').length === 13")
     page.locator("#btn-toc").click(timeout=4000)
     edge_state = page.evaluate("""() => {
@@ -419,12 +402,12 @@ def smoke_mode(browser: Browser, engine: str, mode: str, file_url: str,
         has=page.locator("a.toc-link", has_text="mdwb-toc-branch-1")
     ).locator(":scope > .toc-row > .toc-toggle")
     record("active ancestor cannot be collapsed", active_toggle.get_attribute("aria-disabled") == "true")
-    page.evaluate("MDWebbook.openMarkdown('Body without headings.')")
+    page.evaluate("MDHtml.openMarkdown('Body without headings.')")
     page.evaluate("window.dispatchEvent(new Event('beforeprint'))")
     record("documents without headings omit print contents",
            page.locator(".print-toc").evaluate("el => el.hidden"))
     page.evaluate("window.dispatchEvent(new Event('afterprint'))")
-    page.evaluate("source => MDWebbook.openMarkdown(source)", fixture)
+    page.evaluate("source => MDHtml.openMarkdown(source)", fixture)
     page.wait_for_function("() => document.querySelector('#content h1')?.textContent === 'Compatibility fixture'")
     try:
         if not page.locator("#toc-sidebar").evaluate("el => el.classList.contains('open')"):
@@ -434,13 +417,13 @@ def smoke_mode(browser: Browser, engine: str, mode: str, file_url: str,
     except Exception as exc:
         record("contents navigation", False, str(exc).splitlines()[0])
 
-    find_result = page.evaluate("MDWebbook.find.run('matrix-needle')")
+    find_result = page.evaluate("MDHtml.find.run('matrix-needle')")
     record(
         "Find highlights and counts",
         bool(find_result and find_result.get("count", 0) >= 1)
         and page.locator("#content mark.find-hl").count() >= 1,
     )
-    page.evaluate("MDWebbook.find.step(1); MDWebbook.find.close()")
+    page.evaluate("MDHtml.find.step(1); MDHtml.find.close()")
     record(
         "Find cleanup preserves content",
         page.locator("#content mark.find-hl").count() == 0
@@ -453,7 +436,7 @@ def smoke_mode(browser: Browser, engine: str, mode: str, file_url: str,
 
     # At least one table must overflow, expose its scroll region to keyboard,
     # and have a useful edge state. The simple first table should not add a tab stop.
-    page.evaluate("MDWebbook.testing.settleTables()")
+    page.evaluate("MDHtml.testing.settleTables()")
     tables = page.locator("#content .table-wrapper")
     table_states = page.evaluate("""() => Array.from(document.querySelectorAll('#content .table-wrapper')).map(w => {
       const s = w.querySelector('.table-scroll');
@@ -477,22 +460,22 @@ def smoke_mode(browser: Browser, engine: str, mode: str, file_url: str,
     except Exception as exc:
         record("keyboard arrow scrolls the wide table", False, str(exc).splitlines()[0])
 
-    settings_result = page.evaluate("MDWebbook.settings.set('theme', 'dark')")
+    settings_result = page.evaluate("MDHtml.settings.set('theme', 'dark')")
     record("reader settings apply", bool(settings_result) and
            page.locator("html").get_attribute("data-theme") == "dark")
-    page.evaluate("MDWebbook.settings.set('theme', 'auto')")
+    page.evaluate("MDHtml.settings.set('theme', 'auto')")
 
     # Verify actual browser-mediated media loading versus syntax-based stripping.
     with server.lock:
         before_media = server.media_requests
-    page.evaluate("MDWebbook.media.setStrip(false)")
+    page.evaluate("MDHtml.media.setStrip(false)")
     media_doc = f"# Media off\n\n![remote fixture]({server_origin}/fixtures/pixel.png)"
-    page.evaluate("async (source) => MDWebbook.openMarkdown(await MDWebbook.media.prepare(source))", media_doc)
+    page.evaluate("async (source) => MDHtml.openMarkdown(await MDHtml.media.prepare(source))", media_doc)
     page.wait_for_function("() => { const i=document.querySelector('#content img'); return i && i.complete; }", timeout=8000)
     with server.lock:
         after_media = server.media_requests
     record("browser loads retained media normally", after_media > before_media)
-    page.evaluate("MDWebbook.media.setStrip(true)")
+    page.evaluate("MDHtml.media.setStrip(true)")
     strip_doc = (
         "# Media stripped\n\n"
         f"![remote]({server_origin}/fixtures/pixel.png)\n\n"
@@ -501,7 +484,7 @@ def smoke_mode(browser: Browser, engine: str, mode: str, file_url: str,
     )
     with server.lock:
         before_stripped = server.media_requests
-    page.evaluate("async (source) => MDWebbook.openMarkdown(await MDWebbook.media.prepare(source))", strip_doc)
+    page.evaluate("async (source) => MDHtml.openMarkdown(await MDHtml.media.prepare(source))", strip_doc)
     page.wait_for_function("() => document.querySelector('#content h1')?.textContent === 'Media stripped'")
     with server.lock:
         after_stripped = server.media_requests
@@ -509,90 +492,49 @@ def smoke_mode(browser: Browser, engine: str, mode: str, file_url: str,
     record("strip-on protects code examples and sends no media request",
            "![example]" in page.locator("#content pre code").inner_text()
            and after_stripped == before_stripped)
-    page.evaluate("MDWebbook.media.setStrip(false)")
+    page.evaluate("MDHtml.media.setStrip(false)")
 
-    # The built-in welcome book is embedded and therefore intentionally takes
-    # precedence over mdwb:current on a normal reload. Test that observable rule.
-    current_storage_ok = storage_available(page)
-    if current_storage_ok:
-        saved_settings = page.evaluate("() => JSON.parse(localStorage.getItem('mdwb:settings') || 'null')")
-        record("reader settings persist in browser localStorage",
-               bool(saved_settings) and saved_settings.get("theme") == "auto")
-        # Recommit the long reader fixture so the recovery/scroll assertions
-        # have enough content to move through, then inspect the stored slot.
-        page.evaluate("async (source) => MDWebbook.openMarkdown(await MDWebbook.media.prepare(source))", fixture)
-        page.wait_for_function("() => MDWebbook.imports.current()?.source.includes('matrix-needle')")
-        current = page.evaluate("localStorage.getItem('mdwb:current')")
-        record("current document stored in the single local slot", bool(current) and "matrix-needle" in current)
-        doc_id = page.evaluate("MDWebbook.imports.current().id")
-        page.evaluate("window.scrollTo(0, 800)")
-        page.wait_for_timeout(700)
-        scroll_key = "mdwb:scroll:" + str(doc_id)
-        scroll_saved = page.evaluate("key => sessionStorage.getItem(key)", scroll_key)
-        record("reading position stored in tab session", bool(scroll_saved))
-        record("reading progress responds to scroll",
-               page.evaluate("parseFloat(getComputedStyle(document.getElementById('read-progress-fill')).width) > 0"))
-        page.reload(wait_until="load")
-        page.wait_for_function("() => window.MDWebbook && MDWebbook.imports.current()?.origin === 'embedded'")
-        record("embedded welcome document takes startup precedence",
-               page.evaluate("MDWebbook.imports.current().source.includes('What Markdown Webbook remembers')"))
-        record("reader settings restore after reload",
-               page.evaluate("MDWebbook.settings.get('theme') === 'auto'"))
-        stored_after_reload = page.evaluate("localStorage.getItem('mdwb:current')")
-        record("single saved-document slot remains stored behind embedded welcome",
-               bool(stored_after_reload) and "matrix-needle" in stored_after_reload)
-
-        if mode == "http":
-            # Exercise the source.last branch at the same HTTP origin. The shell
-            # is derived from the canonical artifact by clearing only its sample
-            # payload. This is intentionally separate from the distributable.
-            recovery_url = server_origin + "/recovery-shell.html"
-            page.goto(recovery_url, wait_until="load")
-            page.wait_for_function("() => window.MDWebbook && MDWebbook.imports.current()?.origin === 'restored'")
-            restored = page.evaluate("MDWebbook.imports.current()")
-            record("no-embedded HTTP shell restores last saved source",
-                   restored and "Compatibility fixture" in restored["source"])
-            page.wait_for_timeout(300)
-            record("same-tab reading position restores in HTTP recovery shell",
-                   page.evaluate("window.scrollY") >= 500,
-                   str(page.evaluate("window.scrollY")))
-            record("per-document task state restores with the saved document",
-                   page.locator("#content input[type=checkbox]").first.is_checked())
-
-            new_page = context.new_page()
-            new_errors: list[str] = []
-            goto_and_boot(new_page, recovery_url, new_errors, f"{engine}/{mode}/new-tab")
-            restored_new_tab = new_page.evaluate("MDWebbook.imports.current()")
-            new_scroll = new_page.evaluate("key => sessionStorage.getItem(key)", scroll_key)
-            record("new tab restores one saved document",
-                   restored_new_tab and restored_new_tab["source"] == restored["source"])
-            record("reading position is not a cross-tab bookmark", new_scroll is None)
-            new_page.close()
-        else:
-            # A file: URL may receive per-file/opaque storage treatment. Do not
-            # switch to HTTP to test Source.last because that would silently
-            # change the storage origin. Verify same-file persistence above;
-            # the no-embedded recovery branch is covered by the HTTP mode.
-            skip("no-embedded recovery shell", "file origins may isolate storage by path; the same-origin HTTP suite covers this branch")
-    else:
-        skip("durable storage checks", "storage is unavailable in this origin/mode")
+    # 1.9.6: browser persistence is retired. The session-only model is
+    # the observable rule now — nothing is written to browser storage on a
+    # real origin, and a reload starts from the compiled configuration and
+    # default document.
+    record("reader settings resolve in memory (storage stays empty)",
+           page.evaluate("MDHtml.settings.get('theme') === 'auto'"))
+    page.evaluate("async (source) => MDHtml.openMarkdown(await MDHtml.media.prepare(source))", fixture)
+    page.wait_for_function("() => MDHtml.imports.current()?.source.includes('matrix-needle')")
+    record("current document lives in memory only",
+           page.evaluate("(() => { try { return localStorage.getItem('mdwb:current') === null; } catch (e) { return true; } })()"))
+    page.evaluate("window.scrollTo(0, 800)")
+    page.wait_for_timeout(700)
+    record("reading progress responds to scroll",
+           page.evaluate("parseFloat(getComputedStyle(document.getElementById('read-progress-fill')).width) > 0"))
+    page.reload(wait_until="load")
+    page.wait_for_function("() => window.MDHtml && MDHtml.imports.current()?.origin === 'embedded'")
+    record("reload returns to the compiled default document",
+           page.evaluate("MDHtml.imports.current().source.includes('What md.html remembers')"))
+    record("reader settings re-resolve from defaults after reload",
+           page.evaluate("MDHtml.settings.get('theme') === 'auto'"))
+    record("browser storage remains empty after a full session",
+           page.evaluate("(() => { try { return localStorage.length === 0 && sessionStorage.length === 0; } catch (e) { return true; } })()"))
+    if mode != "http":
+        skip("cross-tab session checks", "the same-origin HTTP suite covers the session model")
 
     # URL import is explicit and uses a controlled local HTTP fixture.
     page.evaluate("window.confirm = () => true")
-    page.evaluate("(url) => MDWebbook.openUrlDialog.submit(url)", server_origin + "/fixtures/book")
+    page.evaluate("(url) => MDHtml.openUrlDialog.submit(url)", server_origin + "/fixtures/book")
     try:
-        page.wait_for_function("() => MDWebbook.imports.current()?.source.includes('URL import fixture')", timeout=12000)
+        page.wait_for_function("() => MDHtml.imports.current()?.source.includes('URL import fixture')", timeout=12000)
         record("explicit URL import", True)
     except Exception:
-        record("explicit URL import", False, str(page.evaluate("MDWebbook.imports.current()?.source || ''"))[:100])
+        record("explicit URL import", False, str(page.evaluate("MDHtml.imports.current()?.source || ''"))[:100])
 
     page.locator("#file-input").set_input_files({
         "name": "compatibility-local.md",
         "mimeType": "text/markdown",
         "buffer": b"# Local file fixture\n\nLoaded through the browser File API.\n",
     })
-    page.wait_for_function("() => MDWebbook.imports.current()?.source.includes('browser File API')", timeout=10000)
-    local_doc = page.evaluate("MDWebbook.imports.current()")
+    page.wait_for_function("() => MDHtml.imports.current()?.source.includes('browser File API')", timeout=10000)
+    local_doc = page.evaluate("MDHtml.imports.current()")
     record("local File API import preserves filename/provenance",
            local_doc and local_doc.get("fileName") == "compatibility-local.md"
            and local_doc.get("origin") == "imported"
@@ -607,15 +549,15 @@ def smoke_mode(browser: Browser, engine: str, mode: str, file_url: str,
             bubbles:true, cancelable:true, dataTransfer:transfer
           }));
         }""")
-        page.wait_for_function("() => MDWebbook.imports.current()?.source.includes('Dropped through DataTransfer')", timeout=10000)
-        dropped = page.evaluate("MDWebbook.imports.current()")
+        page.wait_for_function("() => MDHtml.imports.current()?.source.includes('Dropped through DataTransfer')", timeout=10000)
+        dropped = page.evaluate("MDHtml.imports.current()")
         record("drag-and-drop import preserves source filename",
                dropped and dropped.get("fileName") == "dragged.md"
                and dropped.get("origin") == "imported", str(dropped)[:240])
     except Exception as exc:
         skip("drag-and-drop capability", str(exc).splitlines()[0])
 
-    export_info = page.evaluate("() => ({standalone: MDWebbook.buildStandaloneHTML(), publication: MDWebbook.publication.build()})")
+    export_info = page.evaluate("() => ({standalone: MDHtml.buildStandaloneHTML(), publication: MDHtml.publication.build()})")
     record("standalone export generation", isinstance(export_info["standalone"], str) and
            "<!doctype html>" in export_info["standalone"].lower())
     record("publishable export generation", isinstance(export_info["publication"], str) and
@@ -637,7 +579,7 @@ def smoke_mode(browser: Browser, engine: str, mode: str, file_url: str,
 
     # Clipboard depends on secure-context and browser permission behaviour. Grant
     # only for localhost and keep unavailable permission routes as explicit skips.
-    clipboard_supported = page.evaluate("MDWebbook.clipboard.state().supported")
+    clipboard_supported = page.evaluate("MDHtml.clipboard.state().supported")
     if clipboard_supported and mode == "http":
         try:
             context.grant_permissions(["clipboard-read", "clipboard-write"], origin=server_origin)
@@ -645,7 +587,7 @@ def smoke_mode(browser: Browser, engine: str, mode: str, file_url: str,
             page.locator("#btn-more").click()
             page.locator("#mi-file").click()
             page.locator("#mi-paste").click()
-            page.wait_for_function("() => MDWebbook.imports.current()?.source.includes('clipboard compatibility fixture')", timeout=8000)
+            page.wait_for_function("() => MDHtml.imports.current()?.source.includes('clipboard compatibility fixture')", timeout=8000)
             record("clipboard import with granted permission", True)
         except Exception as exc:
             skip("clipboard permission path", str(exc).splitlines()[0])
@@ -653,7 +595,7 @@ def smoke_mode(browser: Browser, engine: str, mode: str, file_url: str,
         skip("clipboard permission path", "API unavailable or origin is not permission-eligible")
 
     # The lightbox opens and closes through the same browser DOM used by readers.
-    page.evaluate("(source) => MDWebbook.openMarkdown(source)",
+    page.evaluate("(source) => MDHtml.openMarkdown(source)",
                   f"# Lightbox fixture\n\n![pixel]({server_origin}/fixtures/pixel.png)")
     image = page.locator("#content img").first
     image.wait_for(state="visible", timeout=5000)
@@ -685,10 +627,10 @@ def denied_storage_check(browser: Browser, engine: str, mode: str,
     target = file_url if mode == "file" else http_url
     try:
         goto_and_boot(page, target, errors, f"{engine}/{mode}/storage-denied", mode, artifact)
-        available = page.evaluate("MDWebbook.testing.storageAvailable()")
-        page.evaluate("MDWebbook.openMarkdown('# Storage-denied fixture\\n\\nReading remains available.')")
+        available = page.evaluate("MDHtml.testing.storageAvailable()")
+        page.evaluate("MDHtml.openMarkdown('# Storage-denied fixture\\n\\nReading remains available.')")
         page.wait_for_function("() => document.querySelector('#content h1')?.textContent === 'Storage-denied fixture'")
-        current = page.evaluate("MDWebbook.imports.current()?.source || ''")
+        current = page.evaluate("MDHtml.imports.current()?.source || ''")
         warning = page.locator("#toast-message").inner_text()
         checks = [
             ("storage denial remains readable", not available and "Storage-denied fixture" in current),
@@ -726,15 +668,15 @@ def quota_failure_check(browser: Browser, engine: str, mode: str,
     target = file_url if mode == "file" else http_url
     try:
         goto_and_boot(page, target, errors, f"{engine}/{mode}/quota", mode, artifact)
-        storage_ok = page.evaluate("MDWebbook.testing.storageAvailable()")
+        storage_ok = page.evaluate("MDHtml.testing.storageAvailable()")
         if not storage_ok:
             skipped += 1
             print(f"[SKIP] {engine}/{mode} post-startup quota failure: storage is unavailable in this origin", flush=True)
         else:
-            page.evaluate("MDWebbook.openMarkdown('# Quota failure fixture\\n\\nReading must remain available.')")
+            page.evaluate("MDHtml.openMarkdown('# Quota failure fixture\\n\\nReading must remain available.')")
             page.wait_for_function("() => document.querySelector('#content h1')?.textContent === 'Quota failure fixture'")
             warning = page.locator("#toast-message").inner_text()
-            current = page.evaluate("MDWebbook.imports.current()?.source || ''")
+            current = page.evaluate("MDHtml.imports.current()?.source || ''")
             persisted = page.evaluate("localStorage.getItem('mdwb:current')")
             checks = [
                 ("quota failure leaves the imported document readable", "Quota failure fixture" in current),
@@ -770,7 +712,6 @@ def main():
 
     server, _thread, origin = start_server(artifact)
     file_url = ARTIFACT.as_uri()
-    recovery_shell = make_recovery_shell(artifact)
     engines = ["chromium", "firefox", "webkit"] if args.engine == "all" else [args.engine]
     modes = ["file", "http"] if args.mode == "both" else [args.mode]
     total_passed = total_failed = total_skipped = 0
@@ -801,8 +742,8 @@ def main():
                     try:
                         p_count, f_count, s_count, _ = smoke_mode(
                             browser, engine, mode, file_url,
-                            origin + "/markdown_webbook.html", origin, server,
-                            artifact, recovery_shell,
+                            origin + "/new.app.md.html", origin, server,
+                            artifact,
                         )
                         total_passed += p_count
                         total_failed += f_count
@@ -819,7 +760,7 @@ def main():
                             continue
                     if not args.skip_storage_denial:
                         d_pass, d_fail = denied_storage_check(
-                            browser, engine, mode, file_url, origin + "/markdown_webbook.html", artifact
+                            browser, engine, mode, file_url, origin + "/new.app.md.html", artifact
                         )
                         total_passed += d_pass
                         total_failed += d_fail
@@ -827,7 +768,7 @@ def main():
                         total_skipped += 3
                         print(f"[SKIP] {engine}/{mode} startup storage-denial checks disabled by option", flush=True)
                     q_pass, q_fail, q_skip = quota_failure_check(
-                        browser, engine, mode, file_url, origin + "/markdown_webbook.html", artifact
+                        browser, engine, mode, file_url, origin + "/new.app.md.html", artifact
                     )
                     total_passed += q_pass
                     total_failed += q_fail

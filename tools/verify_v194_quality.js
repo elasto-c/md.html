@@ -25,7 +25,7 @@ const { JSDOM, VirtualConsole } = require("jsdom");
         (major === 22 && (minor > 22 || (minor === 22 && patch >= 2)));
     if (!supported) {
         console.error(
-            "[markdown-webbook verify] Node " + process.versions.node +
+            "[md.html verify] Node " + process.versions.node +
             " is outside the verification dependencies' supported range.",
         );
         process.exit(1);
@@ -34,7 +34,7 @@ const { JSDOM, VirtualConsole } = require("jsdom");
 
 const ROOT = path.resolve(__dirname, "..");
 const read = (file) => fs.readFileSync(path.join(ROOT, file), "utf8");
-const html = read("dist/markdown_webbook.html");
+const html = read("dist/new.app.md.html");
 const Minify = require(path.join(ROOT, "build", "minifier.js"));
 const results = [];
 
@@ -193,14 +193,16 @@ check("P3", "standalone and publication exports carry the source byte-exactly", 
         /* The app boots on DOMContentLoaded, which JSDOM queues after
            construction: wait for it before driving the public API. */
         await new Promise((r) => setTimeout(r, 80));
-        w.MDWebbook.openMarkdown(MD);
+        w.MDHtml.openMarkdown(MD);
         await new Promise((r) => setTimeout(r, 60));
+        /* 1.9.6: both exports embed the document inside the compiled
+           payload (window.MDHTML_COMPILED). */
         const grab = (s) => {
-            const m = s.match(/window\.MDWB_EMBED = ([\s\S]*?)<\/script>/);
+            const m = s.match(/window\.MDHTML_COMPILED = ([\s\S]*?);<\/script>/);
             return m ? JSON.parse(m[1]).source : null;
         };
-        const standalone = grab(w.MDWebbook.buildStandaloneHTML());
-        const publication = grab(w.MDWebbook.publication.build());
+        const standalone = grab(w.MDHtml.buildStandaloneHTML());
+        const publication = grab(w.MDHtml.publication.build());
         assert(standalone === MD, "standalone payload differs from source");
         assert(publication === MD, "publication payload differs from source");
         assert(!standalone.includes("__WB_INLINE"), "token leftover");
@@ -225,7 +227,7 @@ check("D1", "repeated builds are byte-identical to the committed artifact", () =
     });
     const a = fs.readFileSync(tmp(1));
     const b = fs.readFileSync(tmp(2));
-    const committed = fs.readFileSync(path.join(ROOT, "dist", "markdown_webbook.html"));
+    const committed = fs.readFileSync(path.join(ROOT, "dist", "new.app.md.html"));
     fs.unlinkSync(tmp(1));
     fs.unlinkSync(tmp(2));
     return assert(
@@ -250,7 +252,7 @@ check("U1", "URL parser accepts supported forms and rejects with distinct reason
     const dom3 = dom2.window;
     return Promise.resolve().then(async () => {
         await new Promise((r) => setTimeout(r, 80));
-        const T = dom3.MDWebbook.testing;
+        const T = dom3.MDHtml.testing;
         const cases = [
             ["", "Enter a url"],
             ["not-a-url", "Enter a valid http(s) url"],
@@ -336,9 +338,9 @@ check("S1", "only explicit header rows qualify: thead or an all-<th> first row",
             "<table><tr><td>m</td><td>n</td></tr><tr><th>not-first</th><th>row</th></tr></table>",
             "",
         ].join("\n");
-        w.MDWebbook.openMarkdown(MD);
+        w.MDHtml.openMarkdown(MD);
         await new Promise((r) => setTimeout(r, 80));
-        const T = w.MDWebbook.testing;
+        const T = w.MDHtml.testing;
         const doc = w.document;
         const scrollers = doc.querySelectorAll(".table-scroll");
         assert(scrollers.length === 4, "expected 4 scrollers, got " + scrollers.length);
@@ -388,10 +390,10 @@ check("S2", "overlay appears inert and aria-hidden for the crossing table, and i
     const w = dom5.window;
     return Promise.resolve().then(async () => {
         await new Promise((r) => setTimeout(r, 80));
-        w.MDWebbook.openMarkdown("# T\n\n| A | B |\n|---|---|\n" +
+        w.MDHtml.openMarkdown("# T\n\n| A | B |\n|---|---|\n" +
             Array.from({ length: 30 }, (_, i) => "| a" + i + " | b" + i + " |").join("\n"));
         await new Promise((r) => setTimeout(r, 80));
-        const T = w.MDWebbook.testing;
+        const T = w.MDHtml.testing;
         T.tablesUpdate();
         let state = T.tablesState();
         assert(state.overlayPresent, "no overlay for a crossing table");
@@ -402,13 +404,13 @@ check("S2", "overlay appears inert and aria-hidden for the crossing table, and i
         assert(state.overlayFor === scroller, "overlay mirrored the wrong table");
 
         /* Document replacement removes the overlay. */
-        w.MDWebbook.openMarkdown("# Fresh\n\nNo tables.");
+        w.MDHtml.openMarkdown("# Fresh\n\nNo tables.");
         await new Promise((r) => setTimeout(r, 80));
         state = T.tablesState();
         assert(!state.overlayPresent, "overlay survived document replacement");
 
         /* beforeprint clears it as well. */
-        w.MDWebbook.openMarkdown("# T2\n\n| A | B |\n|---|---|\n| 1 | 2 |");
+        w.MDHtml.openMarkdown("# T2\n\n| A | B |\n|---|---|\n| 1 | 2 |");
         await new Promise((r) => setTimeout(r, 80));
         T.tablesUpdate();
         assert(T.tablesState().overlayPresent, "overlay missing before print");

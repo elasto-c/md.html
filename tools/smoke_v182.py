@@ -10,7 +10,7 @@ import os
 from playwright.sync_api import sync_playwright
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FILE = "file://" + os.path.join(HERE, os.pardir, "dist", "markdown_webbook.html")
+FILE = "file://" + os.path.join(HERE, os.pardir, "dist", "new.app.md.html")
 fails = []
 notes = []
 errors = []
@@ -98,10 +98,10 @@ def main():
                 else None)
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(FILE)
-        page.wait_for_function("() => window.MDWebbook && window.MDWebbook.version")
+        page.wait_for_function("() => window.MDHtml && window.MDHtml.version")
 
         # ---- 1. Version -----------------------------------------------------
-        check("ver.1.8.2", page.evaluate("window.MDWebbook.version") == "1.8.2")
+        check("ver.1.8.2", page.evaluate("window.MDHtml.version") == "1.8.2")
 
         # ---- 2. Menu placements ---------------------------------------------
         page.click("#btn-docs")
@@ -417,7 +417,7 @@ def main():
         page.keyboard.press("Escape")
         page.wait_for_timeout(120)
         pub_check = page.evaluate("""() => {
-            const html = window.MDWebbook.publication.build();
+            const html = window.MDHtml.publication.build();
             const d = new DOMParser().parseFromString(html, 'text/html');
             const rows = Array.from(
                 d.querySelectorAll('#help-panel .help-row span:first-child'))
@@ -477,7 +477,7 @@ def main():
             tab: document.title,
             header: document.getElementById('header-title').textContent,
             footer: document.getElementById('footer-title').textContent,
-            name: window.MDWebbook.downloadName(),
+            name: window.MDHtml.downloadName(),
         })""")
         check("meta.custom.title",
               custom["tab"] == "Custom Book Name"

@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from playwright.sync_api import sync_playwright
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FILE = "file://" + os.path.join(HERE, os.pardir, "dist", "markdown_webbook.html")
+FILE = "file://" + os.path.join(HERE, os.pardir, "dist", "new.app.md.html")
 fails = []
 notes = []
 errors = []
@@ -144,10 +144,10 @@ def main():
                     else None)
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.goto(FILE)
-            page.wait_for_function("() => window.MDWebbook && window.MDWebbook.version")
+            page.wait_for_function("() => window.MDHtml && window.MDHtml.version")
 
             # ---- 1. Version -------------------------------------------------
-            check("ver.1.8.7", page.evaluate("window.MDWebbook.version") == "1.8.7")
+            check("ver.1.8.7", page.evaluate("window.MDHtml.version") == "1.8.7")
 
             # ---- 2. Menu placements + renamed toggle ------------------------
             page.click("#btn-docs")
@@ -501,7 +501,7 @@ def main():
             page.keyboard.press("Escape")
             page.wait_for_timeout(120)
             pub_check = page.evaluate("""() => {
-                const html = window.MDWebbook.publication.build();
+                const html = window.MDHtml.publication.build();
                 const d = new DOMParser().parseFromString(html, 'text/html');
                 const rows = Array.from(
                     d.querySelectorAll('#help-panel .help-row span:first-child'))
@@ -601,7 +601,7 @@ def main():
             page.mouse.move(PX, PY)
             pre = page.evaluate(
                 """([x, y]) => {
-                const st = window.MDWebbook.lightbox.state();
+                const st = window.MDHtml.lightbox.state();
                 const img = document.getElementById('lightbox-img');
                 const r = img.getBoundingClientRect();
                 const cx = r.left + r.width / 2 - st.x;
@@ -613,7 +613,7 @@ def main():
             page.wait_for_timeout(160)
             post = page.evaluate(
                 """([x, y, u0]) => {
-                const st = window.MDWebbook.lightbox.state();
+                const st = window.MDHtml.lightbox.state();
                 const img = document.getElementById('lightbox-img');
                 const r = img.getBoundingClientRect();
                 const cx = r.left + r.width / 2 - st.x;
@@ -645,7 +645,7 @@ def main():
             }""")
             page.wait_for_timeout(160)
             track = page.evaluate(
-                "() => window.MDWebbook.lightbox.state().scale")
+                "() => window.MDHtml.lightbox.state().scale")
             check("lightbox.zoom.trackpad", track > post["s"],
                   "wheel=%.3f trackpad=%.3f" % (post["s"], track))
             # maximum clamp
@@ -658,7 +658,7 @@ def main():
             }""")
             page.wait_for_timeout(160)
             smax = page.evaluate(
-                "() => window.MDWebbook.lightbox.state().scale")
+                "() => window.MDHtml.lightbox.state().scale")
             check("lightbox.zoom.max", smax == 5, "scale=%s" % smax)
             page.screenshot(path=os.path.join(HERE, "smoke_v187_zoomed.png"))
 
@@ -670,7 +670,7 @@ def main():
             page.wait_for_timeout(160)
             pan = page.evaluate(
                 """() => {
-                const st = window.MDWebbook.lightbox.state();
+                const st = window.MDHtml.lightbox.state();
                 const r = document.getElementById('lightbox-img')
                               .getBoundingClientRect();
                 const vw = window.innerWidth, vh = window.innerHeight;
@@ -693,7 +693,7 @@ def main():
             page.wait_for_timeout(200)
             home = page.evaluate(
                 """() => ({
-                st: window.MDWebbook.lightbox.state(),
+                st: window.MDHtml.lightbox.state(),
                 tf: document.getElementById('lightbox-img').style.transform })""")
             check("lightbox.zoom.reset",
                   home["st"]["scale"] == 1 and home["st"]["x"] == 0
@@ -714,7 +714,7 @@ def main():
                 img.dispatchEvent(d1);
                 img.dispatchEvent(d2);
                 img.dispatchEvent(mk('pointermove', 3, 900, 500));
-                const s = window.MDWebbook.lightbox.state().scale;
+                const s = window.MDHtml.lightbox.state().scale;
                 img.dispatchEvent(mk('pointerup', 3, 900, 500));
                 img.dispatchEvent(mk('pointerup', 2, 500, 500));
                 return { s, pd: d1.defaultPrevented && d2.defaultPrevented };
@@ -734,14 +734,14 @@ def main():
             }""")
             page.wait_for_timeout(200)
             stays = page.evaluate(
-                "() => window.MDWebbook.lightbox.state().scale === 1 && "
-                "window.MDWebbook.lightbox.state().open")
+                "() => window.MDHtml.lightbox.state().scale === 1 && "
+                "window.MDHtml.lightbox.state().open")
             check("lightbox.dismiss.at1x", stays, "reset before dismissal")
             check("lightbox.dismiss.img.stays", stays, "")
             page.mouse.click(640, 450)   # click ON the image
             page.wait_for_timeout(120)
             stays_img = page.evaluate(
-                "() => window.MDWebbook.lightbox.state().open")
+                "() => window.MDHtml.lightbox.state().open")
             cap_box = page.evaluate(
                 """() => {
                     const c = document.getElementById('lightbox-cap');
@@ -752,13 +752,13 @@ def main():
             page.mouse.click(cap_box["x"], cap_box["y"])  # click ON the caption
             page.wait_for_timeout(120)
             stays_cap = page.evaluate(
-                "() => window.MDWebbook.lightbox.state().open")
+                "() => window.MDHtml.lightbox.state().open")
             check("lightbox.dismiss.caption.stays", stays_img and stays_cap,
                   "img=%s cap=%s" % (stays_img, stays_cap))
             page.mouse.click(8, 450)     # backdrop band around the figure
             page.wait_for_timeout(120)
             gone = page.evaluate(
-                "() => !window.MDWebbook.lightbox.state().open && "
+                "() => !window.MDHtml.lightbox.state().open && "
                 "document.querySelector('#lightbox.lightbox').hidden")
             check("lightbox.dismiss.backdrop", gone, "")
             # close button owns its dismissal too
@@ -767,7 +767,7 @@ def main():
             page.click("#lightbox-close")
             page.wait_for_timeout(120)
             gone_btn = page.evaluate(
-                "() => !window.MDWebbook.lightbox.state().open && "
+                "() => !window.MDHtml.lightbox.state().open && "
                 "document.querySelector('#lightbox.lightbox').hidden")
             check("lightbox.dismiss.closebtn", gone_btn, "")
 
@@ -832,7 +832,7 @@ def main():
                 tab: document.title,
                 header: document.getElementById('header-title').textContent,
                 footer: document.getElementById('footer-title').textContent,
-                name: window.MDWebbook.downloadName(),
+                name: window.MDHtml.downloadName(),
             })""")
             check("meta.custom.title",
                   custom["tab"] == "Custom Book Name"

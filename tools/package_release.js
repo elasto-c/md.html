@@ -11,7 +11,7 @@ const ROOT = path.resolve(__dirname, "..");
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
 const lock = JSON.parse(fs.readFileSync(path.join(ROOT, "package-lock.json"), "utf8"));
 const runtime = fs.readFileSync(path.join(ROOT, "src/js/app/index.js"), "utf8");
-const artifactPath = path.join(ROOT, "dist/markdown_webbook.html");
+const artifactPath = path.join(ROOT, "dist/new.app.md.html");
 const version = pkg.version;
 const runtimeMatch = /\bAPP_VERSION\s*=\s*["']([^"']+)["']/.exec(runtime);
 const options = process.argv.slice(2);
@@ -36,7 +36,7 @@ if (!fs.existsSync(artifactPath)) fail("canonical distribution is missing; run n
 
 const bytes = fs.readFileSync(artifactPath);
 const hash = crypto.createHash("sha256").update(bytes).digest("hex");
-const htmlName = `markdown-webbook-v${version}.html`;
+const htmlName = `md.html-v${version}.app.md.html`;
 const checksumName = htmlName + ".sha256";
 fs.mkdirSync(output, { recursive: true });
 const htmlOut = path.join(output, htmlName);

@@ -1,6 +1,6 @@
 /*
  * R8 verification harness — runs the 44-construct corpus PLUS integration,
- * security, P1 and P2 checks against the BUILT dist/markdown_webbook.html by
+ * security, P1 and P2 checks against the BUILT dist/new.app.md.html by
  * executing it inside jsdom (real marked + real DOMPurify + real app
  * pipeline). Expectations are CommonMark/GFM-correct behaviour (audit
  * Appendix A).
@@ -12,7 +12,7 @@ const path = require("path");
  * jsdom 30.1.0 (plus its @asamuzakjp selector/CSS dependencies) declares
  * engines "^22.22.2 || ^24.15.0 || >=26.0.0". The locked undici 8.14.1 also
  * requires Node >=22.19.0. These are dependency runtime constraints, not a
- * requirement of Markdown Webbook's dependency-free build or browser runtime.
+ * requirement of md.html's dependency-free build or browser runtime.
  * npm normally warns about EBADENGINE rather than stopping, so fail here with
  * the actual supported ranges instead of exposing a lower-level dependency
  * failure after the suite has started.
@@ -38,7 +38,7 @@ const path = require("path");
 const { JSDOM, VirtualConsole } = require("jsdom");
 
 /* Portable: verify the artifact assembled into dist/ one level above. */
-const FILE = path.join(__dirname, "..", "dist", "markdown_webbook.html");
+const FILE = path.join(__dirname, "..", "dist", "new.app.md.html");
 const html = fs.readFileSync(FILE, "utf8");
 
 const jsdomNoise = [];
@@ -69,7 +69,7 @@ const results = [];
 
 function check(id, label, fn) {
   try {
-    const r = fn(window.MDWebbook, window);
+    const r = fn(window.MDHtml, window);
     results.push({ id, label, verdict: r.ok ? "PASS" : "FAIL", note: r.note || "" });
   } catch (e) {
     results.push({ id, label, verdict: "CRASH", note: e.message });
@@ -91,7 +91,7 @@ function checkA(id, label, fn) {
   const entry = { id, label, verdict: "CRASH", note: "pending" };
   results.push(entry);
   const run = asyncQueue
-    .then(() => fn(window.MDWebbook, window))
+    .then(() => fn(window.MDHtml, window))
     .then((r) => {
       entry.verdict = r && r.ok ? "PASS" : "FAIL";
       entry.note = (r && r.note) || "";
@@ -109,9 +109,9 @@ const drain = async (n) => {
 };
 
 setTimeout(() => {
-  const W = window.MDWebbook;
+  const W = window.MDHtml;
   if (!W) {
-    console.error("FATAL: window.MDWebbook missing — app script did not run.");
+    console.error("FATAL: window.MDHtml missing — app script did not run.");
     console.error("jsdomErrors:", jsdomNoise.slice(0, 5));
     process.exit(1);
   }
@@ -542,7 +542,7 @@ setTimeout(() => {
   });
   check("INT4", "metadata applied (title + lang)", () => {
     return (
-      window.document.title === "Welcome to the Markdown Webbook" &&
+      window.document.title === "Welcome to md.html" &&
       window.document.documentElement.lang === "en"
         ? ok()
         : bad("title=" + window.document.title + " lang=" + window.document.documentElement.lang)
@@ -595,13 +595,15 @@ setTimeout(() => {
     if (root.getAttribute("data-size") !== "l") return bad("size attr");
     return ok();
   });
-  check("S2", "settings persist to localStorage", () => {
-    const raw = window.localStorage.getItem("mdwb:settings");
-    const s = raw ? JSON.parse(raw) : null;
-    return s && s.width === "l" && s.family === "serif" && s.lh === "l" &&
-      !("wrap" in s)
-      ? ok()
-      : bad(raw || "empty");
+  check("S2", "settings resolve in memory and never touch storage (1.9.6)", () => {
+    const all = W.settings.all();
+    const clean =
+      window.localStorage.getItem("mdwb:settings") === null &&
+      window.localStorage.getItem("mdwb:theme") === null;
+    return all.width === "l" && all.family === "serif" && all.lh === "l" &&
+      !("wrap" in all) && clean
+      ? ok("session-only, storage clean")
+      : bad(JSON.stringify(all) + " clean=" + clean);
   });
   check("S3", "invalid + removed settings rejected", () => {
     return W.settings.set("size", "huge") === false &&
@@ -668,7 +670,7 @@ setTimeout(() => {
   check("TX1", "rendered text extraction", () => {
     const t = W.renderedText();
     return t.includes("Happy reading") &&
-      t.includes("Welcome to the Markdown Webbook")
+      t.includes("Welcome to md.html")
       ? ok("len=" + t.length)
       : bad(t.slice(0, 80));
   });
@@ -796,7 +798,7 @@ setTimeout(() => {
       : bad("hash=" + window.location.hash);
   });
   check("ST2", "strict mode strips raw HTML, keeps text", () => {
-    const o = W.render("hello <b>bold</b> and <em>em</em> world", { strict: "strip" });
+    const o = W.render("hello <b>bold</b> and <em>em</em> world", { strict: "remove" });
     return !o.includes("<b>") && !o.includes("<em>") && o.includes("bold") &&
       o.includes("em") && o.includes("world")
       ? ok() : bad(o.slice(0, 100));
@@ -816,24 +818,23 @@ setTimeout(() => {
         new window.MouseEvent("click", { bubbles: true, cancelable: true }),
       );
     };
-    clickSeg("strip");
+    clickSeg("remove");
     const kbdGone = !doc.querySelector("#content kbd");
-    const saved =
-      JSON.parse(window.localStorage.getItem("mdwb:settings")).rawHtml ===
-      "strip";
+    const saved = W.settings.get("rawHtml") === "remove";
+    const storageClean = window.localStorage.getItem("mdwb:settings") === null;
     const noDocToggle = !doc.getElementById("mi-strict");
-    clickSeg("allow");
+    clickSeg("sanitise");
     const kbdBack = !!doc.querySelector("#content kbd");
-    return kbdGone && saved && noDocToggle && kbdBack
-      ? ok("global-only")
+    return kbdGone && saved && storageClean && noDocToggle && kbdBack
+      ? ok("global-only, session-only")
       : bad(
-          "gone=" + kbdGone + " saved=" + saved +
+          "gone=" + kbdGone + " saved=" + saved + " storageClean=" + storageClean +
             " noToggle=" + noDocToggle + " back=" + kbdBack,
         );
   });
   check("ST4", "strict keeps markdown structure, drops raw HTML only", () => {
     const md = "# Head One\n\n- item a\n- item b\n\n<b>raw</b> text\n\n```js\nconst x = \"<i>not touched</i>\";\n```\n\nAuto <https://example.com> kept";
-    const o = W.render(md, { strict: "strip" });
+    const o = W.render(md, { strict: "remove" });
     const d = parse(o);
     return !!d.querySelector("h1") && !!d.querySelector("ul li") &&
       !o.includes("<b>") && o.includes("raw") && o.includes("text") &&
@@ -844,23 +845,35 @@ setTimeout(() => {
       ? ok() : bad(o.slice(0, 160));
   });
   check("ST5", "strict preserves task-list checkboxes", () => {
-    const o = W.render("- [x] done <span>gone</span>", { strict: "strip" });
+    const o = W.render("- [x] done <span>gone</span>", { strict: "remove" });
     return o.includes('type="checkbox"') && !o.includes("<span>") && o.includes("done")
       ? ok() : bad(o.slice(0, 120));
   });
-  check("ST6", "legacy per-document strict prefs are purged, not hidden", () => {
-    const cur = JSON.parse(window.localStorage.getItem("mdwb:current"));
-    const k = "mdwb:docpref:" + cur.id;
-    window.localStorage.setItem(
-      k,
-      JSON.stringify({ rawHtml: "strip", tasks: { "0": true } }),
+  check("ST6", "browser persistence is retired — no writes after a full session (1.9.6)", () => {
+    /* Instrument every storage write path after boot; a whole settings +
+       document + task + metadata session must leave the stores empty. */
+    const writes = [];
+    const proto = window.Storage && window.Storage.prototype;
+    if (!proto || !proto.setItem) return bad("Storage.prototype not instrumentable");
+    const original = proto.setItem;
+    proto.setItem = function (k, v) { writes.push(String(k)); return original.call(this, k, v); };
+    try {
+      W.settings.set("theme", "dark");
+      W.openMarkdown("---\ntitle: Store Probe\n---\n\n# Store Probe\n\n- [ ] one");
+      const box = doc.querySelector(".task-checkbox");
+      if (box) {
+        box.checked = true;
+        box.dispatchEvent(new window.Event("change", { bubbles: true }));
+      }
+    } finally {
+      proto.setItem = original;
+    }
+    const leftovers = ["mdwb:settings", "mdwb:current", "mdwb:theme"].filter(
+      (k) => window.localStorage.getItem(k) !== null,
     );
-    W.purgeLegacyPrefs();
-    const after = JSON.parse(window.localStorage.getItem(k));
-    return after && !("rawHtml" in after) && after.tasks &&
-      after.tasks["0"] === true
-      ? ok("rawHtml deleted, tasks kept")
-      : bad(JSON.stringify(after));
+    return writes.length === 0 && leftovers.length === 0
+      ? ok("zero storage writes")
+      : bad("writes=" + JSON.stringify(writes) + " leftovers=" + leftovers);
   });
   check("PAL1", "palette lists commands + sections", () => {
     W.palette.open();
@@ -915,11 +928,18 @@ setTimeout(() => {
     fi.click = orig;
     return requested ? ok() : bad("picker not requested");
   });
-  check("AA2", "Aa popover exposes raw-HTML default control", () => {
+  check("AA2", "View exposes exactly the two Raw HTML options (1.9.6)", () => {
     const seg = doc.querySelector('.seg[data-setting="rawHtml"]');
-    return seg && seg.querySelector('[data-value="allow"]') &&
-      seg.querySelector('[data-value="strip"]')
-      ? ok() : bad("missing rawHtml segment");
+    const buttons = seg ? Array.prototype.map.call(seg.querySelectorAll("button"), (b) =>
+      b.getAttribute("data-value") + ":" + b.textContent.trim()) : [];
+    const exactly = buttons.join("|") === "sanitise:Sanitise|remove:Remove";
+    /* No unsanitised option exists, and the titles describe the policy. */
+    const titles = seg ? Array.prototype.map.call(seg.querySelectorAll("button"), (b) =>
+      b.getAttribute("title") || "") : [];
+    const titled = titles[0].indexOf("after sanitisation") !== -1 &&
+      titles[1].indexOf("before rendering") !== -1;
+    return seg && exactly && titled
+      ? ok(buttons.join("|")) : bad("buttons=" + buttons.join("|") + " titled=" + titled);
   });
   /* ======= UI refinements v1.3.1: removals + line height + per-block
              wrap + tables + chrome repositioning ===================== */
@@ -945,11 +965,13 @@ setTimeout(() => {
     const css = html.includes('html[data-lh="s"]') &&
       html.includes('html[data-lh="l"]') && html.includes('html[data-lh="m"]');
     W.settings.set("lh", "m");
-    const saved = JSON.parse(window.localStorage.getItem("mdwb:settings"));
-    return s && l && css && saved.lh === "m"
+    const saved = { lh: W.settings.get("lh") };
+    const storageClean = window.localStorage.getItem("mdwb:settings") === null;
+    return s && l && css && saved.lh === "m" && storageClean
       ? ok() : bad("s=" + s + " l=" + l + " css=" + css);
   });
   check("CW1", "code blocks wrap by default with per-block control", () => {
+    W.openMarkdown("# CW1\n\n" + B + "js\nlet a = 1;\n" + B + "\n\n" + B + "py\nx = 2\n" + B + "\n\n" + B + "txt\nz 3\n" + B);
     const btns = Array.prototype.slice.call(doc.querySelectorAll(".wrap-code-btn"));
     if (btns.length < 3) return bad("toggle buttons=" + btns.length);
     const allOn = btns.every((b) =>
@@ -1101,18 +1123,17 @@ setTimeout(() => {
     if (boxes.length !== 3) return bad("boxes=" + boxes.length);
     boxes[1].click();
     if (!boxes[1].checked) return bad("click did not tick");
-    const cur = JSON.parse(window.localStorage.getItem("mdwb:current"));
+    const cur = W.imports.current();
     const srcUntouched = cur && cur.source.includes("- [ ] beta") &&
       cur.source.includes("- [x] alpha");
-    /* Look up the pref by the current document's id (other docs legitimately
-       hold docprefs too — e.g. ST3's sample-doc strict toggle). */
-    const prefKey = cur ? "mdwb:docpref:" + cur.id : null;
-    const prefs = prefKey ? JSON.parse(window.localStorage.getItem(prefKey)) : null;
-    const persisted = !!(prefs && prefs.tasks && prefs.tasks["1"] === true);
-    return srcUntouched && persisted
-      ? ok("pref=" + prefKey)
-      : bad("src=" + srcUntouched + " prefKey=" + prefKey +
-            " prefs=" + JSON.stringify(prefs));
+    /* Task ticks live in the in-memory session store (1.9.6) — browser
+       persistence is retired. */
+    const persisted = W.testing.sessionGet("tasks", {})["1"] === true;
+    const storageClean = window.localStorage.getItem("mdwb:docpref:" + cur.id) === null;
+    return srcUntouched && persisted && storageClean
+      ? ok("task ticks live in the session store")
+      : bad("src=" + srcUntouched + " persisted=" + persisted +
+            " storageClean=" + storageClean);
   });
   check("TC2", "task ticks restore after a re-render of the same source", () => {
     W.openMarkdown("- [x] alpha\n- [ ] beta\n- [ ] gamma");
@@ -1128,7 +1149,7 @@ setTimeout(() => {
       html.includes('html[data-accent="yellow"] #content h6') &&
       html.includes("dot-orange");
     W.settings.set("accent", "none");
-    const saved = JSON.parse(window.localStorage.getItem("mdwb:settings"));
+    const saved = { accent: W.settings.get("accent") };
     return on && rejected && css && saved.accent === "none"
       ? ok() : bad("on=" + on + " rej=" + rejected + " css=" + css);
   });
@@ -1469,26 +1490,42 @@ setTimeout(() => {
       W.more.state().open === false;
     return opened && closed ? ok() : bad("open=" + opened + " close=" + closed);
   });
-  check("MENU1", "File submenu preserves import/export/options order and metadata is under Edit", () => {
+  check("MENU1", "File submenu keeps Import/Export groups; metadata lives under Edit (1.9.6)", () => {
     const menu = doc.getElementById("doc-menu");
-    const ids = Array.prototype.map.call(menu.querySelectorAll(".menu-body > .menu-item"), (b) => b.id);
+    const ids = Array.prototype.map.call(menu.querySelectorAll(".menu-item"), (b) => b.id);
     const expected = [
       "mi-open", "mi-open-url", "mi-paste", "mi-copy-md", "mi-copy-text",
-      "mi-download", "mi-export", "mi-publish", "mi-print", "mi-strip", "mi-pubmenu",
+      "mi-download", "mi-export", "mi-publish", "mi-print",
     ];
     const same = ids.length === expected.length && expected.every((v, i) => ids[i] === v);
     const labels = Array.prototype.map.call(menu.querySelectorAll(".section-label"), (n) => n.textContent.trim());
     const groups = labels.join("|") === "Import|Export";
-    const separated = !!menu.querySelector(":scope .menu-body > hr.menu-separation-line") &&
-      menu.querySelectorAll(":scope .menu-body > .menu-separation-line").length === 1;
-    const metadataUnderEdit = doc.getElementById("edit-menu").querySelector("#mi-meta") &&
-      !menu.querySelector("#mi-meta");
-    const toggleRight = !!menu.querySelector("#mi-pubmenu .menu-switch .menu-switch-knob");
-    const noteKept = /Includes relative paths/.test(doc.getElementById("mi-strip").textContent);
-    return same && groups && separated && metadataUnderEdit && toggleRight && noteKept
+    /* Import/Export each carry a 26px adjust icon routing to their
+       settings menus (1.9.6). */
+    const importIcon = menu.querySelector("#mi-import-settings.menu-clickable-icon.menu-group-settings");
+    const exportIcon = menu.querySelector("#mi-export-settings.menu-clickable-icon.menu-group-settings");
+    const sliders =
+      !!importIcon && !!exportIcon &&
+      importIcon.querySelectorAll("svg line").length === 2 &&
+      importIcon.querySelectorAll("svg circle").length === 2 &&
+      !!importIcon.getAttribute("data-menu-view") &&
+      importIcon.getAttribute("data-menu-view") === "import-settings";
+    const settingsPanels =
+      !!doc.getElementById("import-settings") &&
+      !!doc.getElementById("export-settings") &&
+      doc.getElementById("import-settings").getAttribute("data-menu-parent") === "file" &&
+      doc.getElementById("export-settings").getAttribute("data-menu-parent") === "file";
+    const metadataUnderEdit = doc.getElementById("edit-menu").querySelector("#mi-meta-edit") &&
+      !menu.querySelector("#mi-meta-edit");
+    const docPropsHidden = doc.getElementById("mi-meta").hidden === true;
+    const labelsText = Array.prototype.map.call(menu.querySelectorAll(".menu-item-text"), (t) => t.textContent.trim());
+    const specLabels = labelsText.join("|") ===
+      "Open markdown file…|Open from url…|Paste from clipboard|Copy as markdown|Copy as rendered text|Raw markdown (.md)|Full version (.app.md.html)|Publish version (.md.html)|Print / save as PDF";
+    return same && groups && sliders && settingsPanels && metadataUnderEdit && docPropsHidden && specLabels
       ? ok(ids.join(","))
-      : bad("ids=" + ids.join(",") + " groups=" + groups + " sep=" + separated +
-            " metadata=" + !!metadataUnderEdit + " switch=" + toggleRight + " note=" + noteKept);
+      : bad("ids=" + ids.join(",") + " groups=" + groups + " sliders=" + sliders +
+            " panels=" + !!settingsPanels + " metadata=" + !!metadataUnderEdit +
+            " docPropsHidden=" + docPropsHidden + " labels=" + specLabels);
   });
   check("META1", "metadata Save returns to read mode without dismissing the dialog", () => {
     W.openMarkdown("# T\n\nbody text");
@@ -1508,11 +1545,10 @@ setTimeout(() => {
     const readValues = doc.getElementById("meta-read-title").textContent === "Pub Title" &&
       doc.getElementById("meta-read-author").textContent.includes("Jane Doe & Co <jane@x.io>") &&
       doc.getElementById("meta-read-description").textContent === "A test description";
-    const cur = JSON.parse(window.localStorage.getItem("mdwb:current"));
-    const prefs = JSON.parse(window.localStorage.getItem("mdwb:docpref:" + cur.id));
-    const savedMeta = !!(prefs && prefs.meta && prefs.meta.title === "Pub Title" &&
-      prefs.meta.author === "Jane Doe & Co <jane@x.io>" &&
-      prefs.meta.description === "A test description");
+    const prefs = W.testing.sessionGet("meta", {});
+    const savedMeta = !!(prefs && prefs.title === "Pub Title" &&
+      prefs.author === "Jane Doe & Co <jane@x.io>" &&
+      prefs.description === "A test description");
 
     const reentered = enterMetaEdit();
     const editValuesRestored = doc.getElementById("mf-title").value === "Pub Title" &&
@@ -1706,10 +1742,9 @@ setTimeout(() => {
       body: UrlStubs.body(new Uint8Array(0)),
     }),
   };
-  const curRec = () => {
-    const raw = window.localStorage.getItem("mdwb:current");
-    try { return JSON.parse(raw) || {}; } catch (e) { return {}; }
-  };
+  /* The current document record lives in memory (1.9.6) — browser
+     persistence is retired. */
+  const curRec = () => W.imports.current() || {};
   /* Read only the live-region message, excluding toast controls/layout. */
   const toastText = () =>
     (doc.getElementById("toast-message") || doc.getElementById("toast")).textContent.trim();
@@ -1818,14 +1853,14 @@ setTimeout(() => {
                    " empty=" + noEmptyPasteCopy);
   });
   check("U14", "download label/name: extension-aware defaults", () => {
-    W.openMarkdown("# Welcome To The Markdown Webbook\n\nbody");
+    W.openMarkdown("# Welcome To md.html\n\nbody");
     const label = W.downloadLabel();
     const name = W.downloadName();
     const itemText = doc.getElementById("mi-download").textContent;
-    const labelOk = label === "Download .md" &&
-      itemText.indexOf("Download .md") !== -1 &&
-      itemText.indexOf("Download .mdx") === -1;
-    const nameOk = /^welcome-to-the-markdown-webbook\.md$/.test(name);
+    const labelOk = label === "Raw markdown (.md)" &&
+      itemText.indexOf("Raw markdown (.md)") !== -1 &&
+      itemText.indexOf("Raw markdown (.mdx)") === -1;
+    const nameOk = /^welcome-to-md-html\.md$/.test(name);
     return labelOk && nameOk
       ? ok("name=" + name)
       : bad("label=" + label + " name=" + name + " item=" + itemText.trim());
@@ -1844,7 +1879,7 @@ setTimeout(() => {
       toastNode.classList.contains("show") && !toastNode.classList.contains("is-error");
     const rec = curRec();
     const prov = rec.fileName === "notes.md" && rec.fileExt === "md";
-    const label = Wl.downloadLabel() === "Download .md";
+    const label = Wl.downloadLabel() === "Raw markdown (.md)";
     return !st.open && !st.busy && rendered && successFeedback && prov && label
       ? ok("toast=" + toast + " file=" + rec.fileName)
       : bad("open=" + st.open + " busy=" + st.busy + " rendered=" + rendered +
@@ -1859,13 +1894,13 @@ setTimeout(() => {
     const st = Wl.openUrlDialog.state();
     const rec = curRec();
     const itemText = doc.getElementById("mi-download").textContent;
-    const label = Wl.downloadLabel() === "Download .mdx" &&
-      itemText.indexOf("Download .mdx") !== -1;
+    const label = Wl.downloadLabel() === "Raw markdown (.mdx)" &&
+      itemText.indexOf("Raw markdown (.mdx)") !== -1;
     const name = Wl.downloadName() === "guide.mdx";
     const rendered = doc.getElementById("content").textContent.indexOf("MDX Guide") !== -1;
     return !st.open && rec.fileExt === "mdx" && rec.fileName === "guide.mdx" &&
       label && name && rendered
-      ? ok("label=Download .mdx name=" + Wl.downloadName())
+      ? ok("label=Raw markdown (.mdx) name=" + Wl.downloadName())
       : bad("open=" + st.open + " ext=" + rec.fileExt + " label=" + label +
             " name=" + name + " rendered=" + rendered);
   });
@@ -1963,122 +1998,73 @@ setTimeout(() => {
                    " toast=" + toastText());
   });
 
-  checkA("V188-U3-URL-RECOVERY", "URL import remains retryable when unsaved-document replacement is declined", async (Wl) => {
-    const storageProto = window.Storage && window.Storage.prototype;
-    const descriptor = storageProto && Object.getOwnPropertyDescriptor(storageProto, "setItem");
-    const originalConfirm = window.confirm;
-    if (!storageProto || !descriptor || typeof descriptor.value !== "function")
-      return bad("Storage.prototype.setItem could not be instrumented");
-    const url = "https://example.test/keep-url-on-decline.md";
-    try {
-      Object.defineProperty(storageProto, "setItem", {
-        configurable: true,
-        writable: true,
-        value: function (key, value) {
-          if (String(key) === "mdwb:current")
-            throw new window.DOMException("quota exceeded", "QuotaExceededError");
-          return descriptor.value.call(this, key, value);
-        },
-      });
-      Wl.openMarkdown("# Unsaved current document\n\nkeep this while confirmation is declined");
-    } finally {
-      Object.defineProperty(storageProto, "setItem", descriptor);
-    }
-
+  checkA("V188-U3-URL-RECOVERY", "url import stays retryable after a failure (no confirmation dialogs, 1.9.6)", async (Wl) => {
+    /* Browser persistence is retired: there is no unsaved-document
+       confirmation any more. A failed fetch keeps the dialog open with
+       the url in place so the reader can retry; a retry commits. */
+    const url = "https://example.test/retry-after-failure.md";
+    Wl.openMarkdown("# Current document\n\nstill reading");
     const before = Wl.imports.current().source;
-    let declinedState = null;
-    let declined = false;
-    let completed = false;
-    let committed = null;
-    let stored = null;
-    let sourceWarningCleared = false;
-    try {
-      window.confirm = () => false;
-      window.fetch = () => Promise.resolve(UrlStubs.md("# URL replacement\n\nretry this document"));
-      Wl.openUrlDialog.submit(url);
-      await drain(30);
-      declinedState = Wl.openUrlDialog.state();
-      const declinedCurrent = Wl.imports.current();
-      declined = declinedState.open && !declinedState.busy &&
-        doc.getElementById("mfu-url").value === url &&
-        declinedCurrent && declinedCurrent.source === before;
+    window.fetch = () => Promise.reject(new TypeError("Failed to fetch"));
+    Wl.openUrlDialog.submit(url);
+    await drain(20);
+    const failed = Wl.openUrlDialog.state();
+    const keptUrl = doc.getElementById("mfu-url").value === url;
+    const unchanged = Wl.imports.current().source === before;
 
-      window.confirm = () => true;
-      Wl.openUrlDialog.submit(url);
-      await drain(30);
-      committed = Wl.imports.current();
-      stored = JSON.parse(window.localStorage.getItem("mdwb:current") || "null");
-      sourceWarningCleared = !Wl.testing.toastState().persistent &&
-        !/couldn't save on this device/i.test(toastText());
-      completed = !Wl.openUrlDialog.state().open &&
-        committed && committed.source === "# URL replacement\n\nretry this document" &&
-        stored && stored.source === committed.source && sourceWarningCleared;
-    } finally {
-      window.confirm = originalConfirm;
-    }
-    return declined && completed
-      ? ok("declining replacement retains the URL; confirming retries and commits")
-      : bad("declined=" + declined + " completed=" + completed +
-            " state=" + JSON.stringify(declinedState) +
-            " source=" + Wl.imports.current().source +
-            " durable=" + !!(stored && stored.source === (committed && committed.source)) +
-            " warningCleared=" + sourceWarningCleared);
+    window.fetch = () => Promise.resolve(UrlStubs.md("# URL replacement\n\nretried and committed"));
+    Wl.openUrlDialog.submit(url);
+    await drain(20);
+    const committed = Wl.imports.current();
+    const completed = !Wl.openUrlDialog.state().open &&
+      committed && committed.source === "# URL replacement\n\nretried and committed";
+    return failed.open && !failed.busy && keptUrl && unchanged && completed
+      ? ok("failure keeps the url for retry; the retry commits without any confirmation")
+      : bad("failedOpen=" + failed.open + " keptUrl=" + keptUrl +
+            " unchanged=" + unchanged + " completed=" + completed);
   });
-
-  /* ------- v1.8.1: paste from clipboard + remote media pipeline ------- */
   check("M01", "File import/export/options remain grouped; metadata lives in Edit", () => {
     const menu = doc.getElementById("doc-menu");
     const openUrl = doc.getElementById("mi-open-url");
     const paste = doc.getElementById("mi-paste");
-    const print = doc.getElementById("mi-print");
-    const meta = doc.getElementById("mi-meta");
-    const embed = doc.getElementById("mi-strip");
-    const pub = doc.getElementById("mi-pubmenu");
-    /* Paste stays directly below Open from URL, before the Export group. */
+    /* Paste stays directly below Open from url, inside the Import group. */
     const pasteOk = openUrl.nextElementSibling === paste &&
       /Paste from clipboard/.test(paste.textContent) &&
-      paste.nextElementSibling &&
-      paste.nextElementSibling.classList.contains("section-label") &&
-      paste.nextElementSibling.textContent.trim() === "Export";
-    /* Metadata is now an authoring-only Edit submenu action, not a File action. */
-    const metaOk = !!doc.getElementById("edit-menu").querySelector(".menu-body > #mi-meta") &&
-      !menu.querySelector("#mi-meta") && /Edit HTML metadata/.test(meta.textContent);
-    /* Strip and publication preference follow one separation line after
-       the Export group (the 1.9.3 menu vocabulary: no trailing label). */
-    const sep = print.nextElementSibling;
-    const embedOk = sep && sep.tagName === "HR" &&
-      sep.classList.contains("menu-separation-line") &&
-      sep.nextElementSibling === embed &&
-      embed.nextElementSibling === pub &&
+      !!paste.closest("#file-import-group");
+    /* Metadata editing is an authoring-only Edit submenu action; the
+       publish-mode Document properties item starts hidden. */
+    const metaEdit = doc.getElementById("mi-meta-edit");
+    const metaOk = !!doc.getElementById("edit-menu").querySelector(".menu-body > #mi-meta-edit") &&
+      !menu.querySelector("#mi-meta-edit") &&
+      /Edit HTML metadata/.test(metaEdit.textContent) &&
+      doc.getElementById("mi-meta").hidden === true;
+    /* Import Settings carries the Remove media urls switch, default off. */
+    const embed = doc.getElementById("mi-remove-media-urls");
+    const embedOk = !!doc.getElementById("import-settings").contains(embed) &&
       embed.getAttribute("aria-checked") === "false" &&
-      /Strip media on import/.test(embed.textContent) &&
-      /Includes relative paths/.test(embed.textContent) &&
+      /Remove media urls/.test(embed.textContent) &&
       !!embed.querySelector(".menu-switch .menu-switch-knob") &&
-      !!embed.querySelector(".menu-item-copy .menu-item-subtext") &&
-      !!embed.querySelector(".menu-item-copy .menu-item-text");
+      !!embed.querySelector(".menu-item-copy .menu-item-subtext");
     const css = /\.menu-item-subtext\s*\{[^}]*color:\s*var\(--secondary-text\)/s.test(html) &&
       /\.menu-item-copy\s*\{[^}]*flex-direction:\s*column/s.test(html);
     return pasteOk && metaOk && embedOk && css
       ? ok() : bad("paste=" + pasteOk + " meta=" + metaOk +
                    " embed=" + embedOk + " css=" + css);
   });
-  check("M02", "strip toggle: flips, persists, toasts, syncs the switch", () => {
+  check("M02", "Import Settings — Remove media urls: flips, toasts, session-only (1.9.6)", () => {
     W.openMarkdown("# M02\n\ntext");
-    const item = doc.getElementById("mi-strip");
+    const item = doc.getElementById("mi-remove-media-urls");
     item.click();
     const on = item.getAttribute("aria-checked") === "true" &&
       W.media.stripEnabled() === true &&
-      window.localStorage.getItem("mdwb:stripMedia") === "true";
+      window.localStorage.getItem("mdwb:stripMedia") === null;
     const t1 = toastText();
     item.click();
     const off = item.getAttribute("aria-checked") === "false" &&
       W.media.stripEnabled() === false &&
-      window.localStorage.getItem("mdwb:stripMedia") === "false";
-    /* The retired embedding switch never comes back. */
-    const legacyGone = window.localStorage.getItem("mdwb:embedMedia") === null;
-    return on && off && legacyGone && /media will be stripped/i.test(t1)
-      ? ok(t1) : bad("on=" + on + " off=" + off + " legacy=" + legacyGone +
-                     " toast=" + t1);
+      window.localStorage.getItem("mdwb:stripMedia") === null;
+    return on && off && /media urls will be removed/i.test(t1)
+      ? ok(t1) : bad("on=" + on + " off=" + off + " toast=" + t1);
   });
   check("M03", "strip pass: media gone, text/links/code untouched", () => {
     W.media.setStrip(false);
@@ -2253,26 +2239,33 @@ setTimeout(() => {
       ? ok("default keeps the https url; switch on strips before render")
       : bad("kept=" + kept + " stripped=" + stripped);
   });
-  check("M07", "publication: new authoring items excluded, seps prune cleanly", () => {
+  check("M07", "publication: authoring surfaces excluded from the publish artifact", () => {
     W.openMarkdown("# M07\n\nbody");
     const out = W.publication.build();
     const d = parse(out);
-    const gone = ["mi-open", "mi-open-url", "mi-paste", "mi-meta",
-      "mi-export", "mi-strip", "mi-pubmenu"]
+    const gone = ["mi-open", "mi-open-url", "mi-paste", "mi-meta-edit",
+      "mi-edit", "edit-menu", "mi-export", "file-import-group",
+      "mi-import-settings", "import-settings", "mi-export-file-menu",
+      "meta-form", "meta-edit", "meta-description",
+      "btn-open-empty", "btn-paste-empty", "btn-url-empty"]
       .every((id) => !d.getElementById(id));
     const menu = d.getElementById("doc-menu");
-    const kids = Array.prototype.map.call(menu.children, (el) => el);
-    const noDangling = kids[0].tagName !== "HR" &&
-      kids[kids.length - 1].tagName !== "HR";
-    let adjacent = false;
-    for (let i = 1; i < kids.length; i++)
-      if (kids[i].tagName === "HR" && kids[i - 1].tagName === "HR") adjacent = true;
+    /* The publish File menu is the Export group only: no Import group, no
+       separation lines to prune, spec labels throughout. */
+    const exportOnly = !!menu.querySelector("#file-export-group") &&
+      !menu.querySelector("#file-import-group");
+    const labels = Array.prototype.map.call(
+      menu.querySelectorAll(".menu-item-text"), (t) => t.textContent.trim());
+    const specLabels = labels.join("|") ===
+      "Copy as markdown|Copy as rendered text|Raw markdown (.md)|Publish version (.md.html)|Print / save as PDF";
     const kept = ["mi-copy-md", "mi-copy-text", "mi-download", "mi-publish",
       "mi-print"].every((id) => !!d.getElementById(id));
-    return gone && noDangling && !adjacent && kept
-      ? ok("items=" + kids.length)
-      : bad("gone=" + gone + " dang=" + noDangling + " adj=" + adjacent +
-            " kept=" + kept);
+    const docProps = !d.getElementById("mi-meta").hidden &&
+      d.getElementById("mi-meta").textContent.indexOf("Document properties") !== -1;
+    return gone && exportOnly && specLabels && kept && docProps
+      ? ok("publish File menu is export-only with spec labels")
+      : bad("gone=" + gone + " exportOnly=" + exportOnly + " labels=" + specLabels +
+            " kept=" + kept + " docProps=" + docProps);
   });
 
   /* ------------- v1.8.6: strip toggle + dead-embed purge + gesture ----------
@@ -2308,10 +2301,12 @@ setTimeout(() => {
       !/toDataURL|makeCanvas|captureOne|collectDomImages|embedRendered/.test(mediaSource);
     const safeUriMatch = sanitizerSource.match(/SAFE_URI:\s*\n\s*(\/[^\n]+\/[a-z]*)/i);
     const safeImageDataScope = !!safeUriMatch && !safeUriMatch[1].includes("data:");
-    /* The sole old-key occurrence is its explicit deletion in MediaTools.init. */
+    /* The retired switch's storage key is gone entirely: the boot-time
+       retirement sweep (1.9.6) removes every mdwb: record instead. */
     const embedKeyCount = html.split("embedMedia").length - 1;
+    const retirementSweep = html.indexOf("mdwb:") !== -1;
     return !found.length && scopedPreview && mediaIsolation && safeImageDataScope &&
-      embedKeyCount === 1
+      embedKeyCount === 0 && retirementSweep
       ? ok("metadata preview encoder remains bounded and scoped; import media engine remains retired")
       : bad("retired=" + JSON.stringify(found) + " previewScope=" + scopedPreview +
             " mediaIsolation=" + mediaIsolation + " sanitizerScope=" + safeImageDataScope +
@@ -2412,7 +2407,7 @@ setTimeout(() => {
       ? ok(deniedToast + " | " + nonText)
       : bad("denied=" + deniedToast + " nontext=" + nonText);
   });
-  check("N06", "shortcut guards: editable focus and MDWB_PUB skip the paste", () => {
+  check("N06", "shortcut guards: editable focus and publish mode skip the paste (1.9.6)", () => {
     W.openMarkdown("# N06\n\nstable");
     const before = doc.getElementById("content").textContent;
     let calls = 0;
@@ -2428,17 +2423,21 @@ setTimeout(() => {
     input.dispatchEvent(new window.KeyboardEvent("keydown", {
       key: "V", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true,
     }));
-    /* A publication build never installs the behaviour. */
-    window.MDWB_PUB = { v: 1, menu: true };
+    const editableContent = doc.getElementById("content").textContent;
+    /* Publish mode refuses the command: a document whose frontmatter
+       designates publish mode switches the whole surface. */
+    W.openMarkdown("---\nmode: publish\n---\n\n# Read only");
+    const publishContent = doc.getElementById("content").textContent;
     doc.dispatchEvent(new window.KeyboardEvent("keydown", {
       key: "V", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true,
     }));
     doc.dispatchEvent(new window.KeyboardEvent("keydown", {
       key: "V", metaKey: true, shiftKey: true, bubbles: true, cancelable: true,
     }));
-    window.MDWB_PUB = undefined;
     input.blur();
-    const untouched = doc.getElementById("content").textContent === before;
+    const untouched = doc.getElementById("content").textContent === publishContent;
+    /* Restore full mode for the checks that follow. */
+    W.openMarkdown("# Back to full mode");
     return calls === 0 && untouched
       ? ok() : bad("calls=" + calls + " untouched=" + untouched);
   });
@@ -2486,12 +2485,11 @@ setTimeout(() => {
     const reentered = enterMetaEdit();
     const emptyField = doc.getElementById("mf-title").value === "";
     doc.getElementById("meta-close").click();
-    const cur = JSON.parse(window.localStorage.getItem("mdwb:current"));
-    const stored = JSON.parse(window.localStorage.getItem("mdwb:docpref:" + cur.id)).meta;
+    const stored = W.testing.sessionGet("meta", null);
     const storedOk = stored && "title" in stored && stored.title === "";
     return fb && opened && editing && cleared && pubTitle && reentered && emptyField &&
       storedOk && !W.metaDialog.state().open
-      ? ok("explicit empty retained in storage; readable title is Untitled")
+      ? ok("explicit empty retained in the session; readable title is Untitled")
       : bad("fb=" + fb + " opened=" + opened + " edit=" + editing +
             " cleared=" + cleared + " pub=" + pubTitle + " reedit=" + reentered +
             " empty=" + emptyField + " stored=" + !!storedOk);
@@ -2565,31 +2563,35 @@ setTimeout(() => {
       t && t.textContent === "Pub Title" &&
       author && author.getAttribute("content") === "Jane Doe & Co <jane@x.io>" &&
       desc && desc.getAttribute("content") === "A test description" &&
-      gen && gen.getAttribute("content").indexOf("Markdown Webbook") === 0;
-    const embedded = /window\.MDWB_EMBED\s*=/.test(out);
+      gen && gen.getAttribute("content").indexOf("md.html") === 0;
+    const embedded = /window\.MDHTML_COMPILED\s*=/.test(out) &&
+      /"profile":"publish"/.test(out) && /"docRole":"authored"/.test(out);
     const runtime = out.includes("marked v");
     return replica && metaOk && embedded && runtime
       ? ok("title=" + t.textContent)
       : bad("replica=" + replica + " meta=" + metaOk +
             " embed=" + embedded + " runtime=" + runtime);
   });
-  check("PUB2", "publication keeps reader controls and gates only the File submenu", () => {
+  check("PUB2", "publication keeps reader controls; the File menu follows the export setting (1.9.6)", () => {
     W.openMarkdown("# T\n\nbody text");
-    W.publication.setIncludeMenu(true);
+    W.exportSettings.setFileMenu(true);
     const withMenu = W.publication.build();
-    W.publication.setIncludeMenu(false);
+    W.exportSettings.setFileMenu(false);
     const without = W.publication.build();
-    W.publication.setIncludeMenu(true);
+    W.exportSettings.setFileMenu(true);
     const d1 = parse(withMenu);
     const d2 = parse(without);
-    const readerChrome = ["btn-more", "btn-search", "mi-view", "mi-palette", "mi-shortcuts-menu"]
+    const readerChrome = ["btn-more", "btn-search", "mi-view", "mi-palette", "mi-shortcuts-menu", "mi-meta"]
       .every((id) => d1.getElementById(id) && d2.getElementById(id));
     const on = !d1.getElementById("mi-file").hidden && d1.getElementById("doc-menu").hidden;
-    const off = d2.getElementById("mi-file").hidden && d2.getElementById("doc-menu").hidden;
+    /* An excluded File menu is removed from the artifact, not hidden. */
+    const off = !d2.getElementById("mi-file") && !d2.getElementById("doc-menu") &&
+      !d2.getElementById("export-settings") && !d2.getElementById("import-settings");
     const editGone = !d1.getElementById("mi-edit") && !d2.getElementById("mi-edit") &&
-      !d1.getElementById("mi-meta") && !d2.getElementById("mi-meta") &&
+      !d1.getElementById("mi-meta-edit") && !d2.getElementById("mi-meta-edit") &&
       !d1.getElementById("edit-menu") && !d2.getElementById("edit-menu");
-    const authoringGone = ["mi-open", "mi-open-url", "mi-paste", "mi-export", "mi-strip", "mi-pubmenu"]
+    const authoringGone = ["mi-open", "mi-open-url", "mi-paste", "mi-export",
+      "file-import-group", "mi-import-settings", "mi-export-file-menu"]
       .every((id) => !d1.getElementById(id) && !d2.getElementById(id));
     const readerFileKept = ["mi-copy-md", "mi-copy-text", "mi-download", "mi-publish", "mi-print"]
       .every((id) => !!d1.getElementById(id));
@@ -2599,19 +2601,18 @@ setTimeout(() => {
       (node) => node.textContent.trim());
     const helpKept = rows.includes("View settings") && rows.includes("Command palette") &&
       rows.includes("This shortcut map") && rows.includes("File actions") &&
-      !rows.includes("Open a file") && !rows.includes("Paste from clipboard") &&
+      !rows.includes("Open markdown file") && !rows.includes("Paste from clipboard") &&
       rowsOff.includes("View settings") && rowsOff.includes("Command palette") &&
       rowsOff.includes("This shortcut map") && !rowsOff.includes("File actions");
-    const flagOn = withMenu.includes('window.MDWB_PUB = {"v":2,"menu":true,"fileMenu":true}');
-    const flagOff = without.includes('window.MDWB_PUB = {"v":2,"menu":true,"fileMenu":false}');
-    const cur = JSON.parse(window.localStorage.getItem("mdwb:current"));
-    const persisted = JSON.parse(window.localStorage.getItem("mdwb:docpref:" + cur.id)).pubMenu === true;
+    /* The export snapshot is compiled into the artifact; a reader's own
+       re-export starts from the author's choice. */
+    const payloadOn = /"export":\{"frontmatter":true\}/.test(withMenu);
     return readerChrome && on && off && editGone && authoringGone && readerFileKept &&
-      helpKept && flagOn && flagOff && persisted
-      ? ok("File preference is scoped to the File route; reader controls stay available")
+      helpKept && payloadOn
+      ? ok("the File menu is included or removed per the export setting")
       : bad("reader=" + readerChrome + " on=" + on + " off=" + off + " edit=" + editGone +
         " authoring=" + authoringGone + " readerFile=" + readerFileKept + " help=" + helpKept +
-        " flagOn=" + flagOn + " flagOff=" + flagOff + " persisted=" + persisted);
+        " payload=" + payloadOn);
   });
   check("PUB3", "publication carries the payload; bespoke reader is gone", () => {
     W.openMarkdown(
@@ -2625,15 +2626,16 @@ setTimeout(() => {
       !d.querySelector(".pub-toc") &&
       !d.getElementById("pub-menu-panel") &&
       !d.querySelector(".pub-body");
-    /* The document rides as a fully-escaped JSON payload. */
-    const m = out.match(/<script>window\.MDWB_EMBED = ([\s\S]*?)<\/script>/);
+    /* The document rides inside the compiled payload, fully escaped. */
+    const m = out.match(/<script>window\.MDHTML_COMPILED = ([\s\S]*?);<\/script>/);
     const payloadOk = !!m && !m[1].includes("<") &&
-      m[1].includes("Head One") && m[1].includes("pic.png");
+      m[1].includes("Head One") && m[1].includes("pic.png") &&
+      m[1].includes('"profile":"publish"');
     /* Replica chrome + runtime intact. */
     const full = ["content", "toc-sidebar", "aa-popover", "btn-top", "lightbox"]
       .every((id) => !!d.getElementById(id));
     const runtime = out.includes("marked v") &&
-      out.includes("mdwb:theme");
+      out.includes("mdwb:");
     return noBespoke && payloadOk && full && runtime
       ? ok("payload=" + (m && m[1].length) + "B")
       : bad("bespoke=" + !noBespoke + " payload=" + payloadOk +
@@ -2647,18 +2649,19 @@ setTimeout(() => {
     const d = parse(out);
     const scripts = d.querySelectorAll("script");
     const closers = (out.match(/<\/script>/gi) || []).length;
-    /* Exactly six scripts: prepaint, payload, flag, marked, purify, app. */
-    const six = scripts.length === 6 && closers === 6;
+    /* Exactly five scripts: compiled payload, prepaint, marked, purify,
+       app — the default-document slot is gone from a published artifact. */
+    const five = scripts.length === 5 && closers === 5;
     /* The payload is fully \u003c-escaped: no raw "<" can survive in it. */
     let payloadClean = false;
     Array.prototype.forEach.call(scripts, (s) => {
-      if (/^\s*window\.MDWB_EMBED\s*=/.test(s.textContent))
+      if (/^\s*window\.MDHTML_COMPILED\s*=/.test(s.textContent))
         payloadClean = !s.textContent.includes("<");
     });
     /* Hostile metadata is escaped by the DOM, not string-concatenated. */
     const title = d.querySelector("title");
     const titleOk = title && title.textContent === 'H"x&<w>';
-    return six && payloadClean && titleOk
+    return five && payloadClean && titleOk
       ? ok("scripts=" + scripts.length)
       : bad("scripts=" + scripts.length + " closers=" + closers +
             " payload=" + payloadClean + " title=" + titleOk);
@@ -2708,26 +2711,28 @@ setTimeout(() => {
     const seg = doc.querySelector(
       '#aa-popover .seg[data-setting="rawHtml"]',
     );
-    seg.querySelector('button[data-value="strip"]').click();
+    seg.querySelector('button[data-value="remove"]').click();
     const consumed = W.scrollPin.get() === null;
     const restoredSync = y.indexOf(812) !== -1;
     /* Leave the setting as found (the API setter never re-renders). */
     window.scrollTo = orig;
     delete window.scrollY;
-    W.settings.set("rawHtml", "allow");
+    W.settings.set("rawHtml", "sanitise");
     return setOk && consumed && restoredSync
       ? ok("restored=" + y.join(","))
       : bad("set=" + setOk + " consumed=" + consumed +
             " restored=" + restoredSync + " calls=" + y.join(","));
   });
-  check("E1", "standalone export: embed + containment", () => {
+  check("E1", "full-version export: compiled payload + containment (1.9.6)", () => {
     const s = W.buildStandaloneHTML();
     if (!s) return bad("null");
-    if (s.indexOf("MDWB_EMBED") === -1) return bad("no embed block");
+    if (s.indexOf("MDHTML_COMPILED") === -1) return bad("no compiled payload");
+    if (!/\"profile\":\"app\"/.test(s)) return bad("app profile missing");
+    if (!/\"docRole\":\"authored\"/.test(s)) return bad("authored role missing");
     const closers = (s.match(/<\/script>/gi) || []).length;
     if (closers !== 5) return bad("closers=" + closers);
-    /* Exactly one `<script id="markdown-source"` must remain: the app's own
-       regex literal — the real sample block was replaced by the embed. */
+    /* The default-document slot is removed from an authored artifact; the
+       one remaining mention is the app's own regex literal. */
     const opens = (s.match(/<script id="markdown-source"/g) || []).length;
     if (opens !== 1) return bad("sample-block opens=" + opens);
     return ok("len=" + s.length);
@@ -2787,119 +2792,54 @@ setTimeout(() => {
       ? ok() : bad(JSON.stringify(current));
   });
 
-  check("V188-U3", "failed preference writes remain session-applied and are not reported saved", () => {
+  check("V188-U3", "session state works with storage disabled end to end (1.9.6)", () => {
+    /* Browser persistence is retired: block every storage write, then run
+       a full working session — settings, document, task ticks, metadata
+       edits and export settings — entirely in memory. */
     const storageProto = window.Storage && window.Storage.prototype;
     const descriptor = storageProto && Object.getOwnPropertyDescriptor(storageProto, "setItem");
     if (!storageProto || !descriptor || typeof descriptor.value !== "function")
       return bad("Storage.prototype.setItem could not be instrumented");
+    const writes = [];
+    Object.defineProperty(storageProto, "setItem", {
+      configurable: true, writable: true,
+      value: function (key, value) { writes.push(String(key)); return descriptor.value.call(this, key, value); },
+    });
+    let settingsAccepted, settingApplied;
     try {
-      /* Exercise the storage-failure contract deliberately. Instrument the
-         Storage prototype (rather than replacing individual application
-         helpers) so Settings and DocPref encounter the same browser-level
-         quota failure. The original descriptor is restored in finally. */
-      Object.defineProperty(storageProto, "setItem", {
-        ...descriptor,
-        value: function () {
-          throw new window.DOMException("quota exceeded", "QuotaExceededError");
-        },
-      });
-      closeMetaIfOpen();
-      const settingsAccepted = W.settings.set("theme", "dark");
-      const settingApplied = root.getAttribute("data-theme") === "dark";
-      const settingNotSaved = W.testing.settingsPersisted() === false;
-      W.openMarkdown("# Persistence\n\n- [ ] retain task state");
-      const task = doc.querySelector("#content input.task-checkbox");
-      if (!task) return bad("persistence fixture task checkbox missing");
-      task.checked = true;
-      task.dispatchEvent(new window.Event("change", { bubbles: true }));
-      const taskPrefs = W.testing.docPrefGet("tasks", {});
-
-      const metaOpened = openMetaRead();
-      const metaReadInitially = doc.getElementById("meta-read-title").textContent === "Persistence";
-      const current = W.imports.current();
-      const metaPrefKey = "mdwb:docpref:" + current.id;
-      const durableMetaBeforeFailedWrite = window.localStorage.getItem(metaPrefKey);
-      const metaEditing = enterMetaEdit();
-      doc.getElementById("mf-title").value = "Session metadata";
-      submitMetaEdit();
-      const metaStateAfterSave = W.metaDialog.state();
-      const metaStayedOpen = metaStateAfterSave.open && metaStateAfterSave.mode === "read" &&
-        !doc.getElementById("meta-read-view").hidden && doc.getElementById("meta-form").hidden &&
-        doc.getElementById("meta-read-title").textContent === "Session metadata";
-      const metaSession = W.testing.docPrefGet("meta", {});
-      const durableMetaAfterFailedWrite = window.localStorage.getItem(metaPrefKey);
-      const warning = /couldn't save on this device/i.test(toastText()) &&
-        doc.getElementById("toast").classList.contains("is-error");
-      const noFalseSuccess = !/^Opened \"?Persistence/.test(toastText());
-
-      /* The value must remain usable after the dialog is dismissed and opened
-         again in this page session, but must not be mistaken for a durable
-         localStorage write. */
-      W.metaDialog.close();
-      const reopened = openMetaRead();
-      const sessionVisibleAfterReopen = reopened &&
-        doc.getElementById("meta-read-title").textContent === "Session metadata" &&
-        W.testing.docPrefGet("meta", {}).title === "Session metadata";
-      const durableStillUnchanged = durableMetaBeforeFailedWrite === durableMetaAfterFailedWrite &&
-        window.localStorage.getItem(metaPrefKey) === durableMetaAfterFailedWrite &&
-        !(function () {
-          try {
-            const durable = JSON.parse(durableMetaAfterFailedWrite || "null");
-            return durable && durable.meta && durable.meta.title === "Session metadata";
-          } catch (e) { return false; }
-        })();
-      W.metaDialog.close();
-
-      const pubResult = W.publication.setIncludeMenu(false);
-      const pubSession = W.publication.includeMenu() === false;
-      const pubWarning = /couldn't save on this device/i.test(toastText());
-
-      /* A rejected replacement must leave the unsaved document intact. */
-      const unsavedSource = W.imports.current().source;
-      const originalConfirm = window.confirm;
-      let confirmationProtected = false;
-      try {
-        window.confirm = () => false;
-        W.openMarkdown("# Must not replace the unsaved document");
-        confirmationProtected = W.imports.current().source === unsavedSource;
-      } finally {
-        window.confirm = originalConfirm;
-      }
-
-      return settingsAccepted && settingApplied && settingNotSaved &&
-        taskPrefs && taskPrefs["0"] === true && metaOpened && metaReadInitially && metaEditing &&
-        metaStayedOpen && metaSession && metaSession.title === "Session metadata" && warning &&
-        noFalseSuccess && sessionVisibleAfterReopen && durableStillUnchanged &&
-        pubResult === false && pubSession && pubWarning && confirmationProtected
-        ? ok("session fallback survives dialog reopen, remains non-durable, and reports write failure")
-        : bad("settings=" + [settingsAccepted, settingApplied, settingNotSaved] +
-              " tasks=" + JSON.stringify(taskPrefs) + " metaOpened=" + metaOpened +
-              " metaRead=" + metaReadInitially + " metaEdit=" + metaEditing +
-              " metaState=" + JSON.stringify(metaStateAfterSave) +
-              " meta=" + JSON.stringify(metaSession) + " warning=" + warning +
-              " successCopy=" + noFalseSuccess + " reopened=" + sessionVisibleAfterReopen +
-              " durableUnchanged=" + durableStillUnchanged + " pub=" + [pubResult, pubSession] +
-              " confirm=" + confirmationProtected + " toast=" + toastText());
+      settingsAccepted = W.settings.set("theme", "dark");
+      settingApplied = doc.documentElement.getAttribute("data-theme") === "dark";
+      W.openMarkdown("# Session state\n\n- [ ] tick me");
+      const box = doc.querySelector(".task-checkbox");
+      if (box) { box.checked = true; box.dispatchEvent(new window.Event("change", { bubbles: true })); }
     } finally {
       Object.defineProperty(storageProto, "setItem", descriptor);
-      /* Restore a known durable source so later import/reader tests do not
-         inherit the intentional current-session-only persistence fixture. */
-      closeMetaIfOpen();
-      const savedConfirm = window.confirm;
-      const recoverySource = "# Verification recovery\n\nA clean persisted fixture.";
-      try {
-        window.confirm = () => true;
-        W.openMarkdown(recoverySource);
-        const current = W.imports.current();
-        const stored = JSON.parse(window.localStorage.getItem("mdwb:current") || "null");
-        if (!current || current.source !== recoverySource || !stored || stored.source !== recoverySource) {
-          throw new Error("Could not restore a durable document fixture after U3 storage-failure test");
-        }
-        if (W.testing.toastState().persistent) W.testing.toastDismiss();
-      } finally {
-        window.confirm = savedConfirm;
-      }
     }
+    const taskPrefs = W.testing.sessionGet("tasks", {});
+    const tasksOk = taskPrefs && taskPrefs["0"] === true;
+    const metaOpened = openMetaRead();
+    const metaReadInitially = metaOpened && W.metaDialog.state().mode === "read";
+    const metaEditing = enterMetaEdit();
+    doc.getElementById("mf-title").value = "Session metadata";
+    submitMetaEdit();
+    const metaStayedOpen = W.metaDialog.state().open &&
+      W.metaDialog.state().mode === "read" &&
+      doc.getElementById("meta-read-title").textContent === "Session metadata";
+    const metaSession = W.testing.sessionGet("meta", {});
+    W.metaDialog.close();
+    const exportSet = W.exportSettings.setFileMenu(false);
+    const exportRead = W.exportSettings.fileMenu() === false;
+    W.exportSettings.setFileMenu(true);
+    const storageStillClean = window.localStorage.getItem("mdwb:current") === null &&
+      window.localStorage.getItem("mdwb:settings") === null;
+    return settingsAccepted && settingApplied && tasksOk && metaOpened &&
+      metaReadInitially && metaEditing && metaStayedOpen &&
+      metaSession && metaSession.title === "Session metadata" &&
+      exportSet === false && exportRead && writes.length === 0 && storageStillClean
+      ? ok("full session in memory; zero storage writes")
+      : bad("settings=" + [settingsAccepted, settingApplied] + " tasks=" + tasksOk +
+            " meta=" + JSON.stringify(metaSession) + " export=" + [exportSet, exportRead] +
+            " writes=" + writes.length + " clean=" + storageStillClean);
   });
   check("V188-U4-LOCAL", "oversized local file is rejected before FileReader", () => {
     W.openMarkdown("# Local size seed");
@@ -2929,7 +2869,7 @@ setTimeout(() => {
     W.find.run("inside");
     W.find.run("task");
     W.find.close();
-    const tasks = W.testing.docPrefGet("tasks", {});
+    const tasks = W.testing.sessionGet("tasks", {});
     const preserved = content === doc.getElementById("content") &&
       task.checked && tasks && tasks["0"] === true && details.open &&
       table.scrollLeft === 37 && content.querySelector("mark.authored-mark") === authorMark &&
@@ -2954,7 +2894,7 @@ setTimeout(() => {
     setTimeout(() => {
       check("E2B", "hostile export boots and renders", () => {
         const w2 = dom2.window;
-        if (!w2.MDWebbook) return bad("app did not boot in export");
+        if (!w2.MDHtml) return bad("app did not boot in export");
         const c2 = w2.document.getElementById("content");
         const h1 = c2 ? c2.querySelector("h1") : null;
         const goodTitle = w2.document.title === "Hostile Book";
@@ -2973,7 +2913,7 @@ setTimeout(() => {
   /* ------------------------------ report ---------------------------- */
   function report() {
   let pass = 0, fail = 0, crash = 0;
-  console.log("# P0+P1 verification harness — built markdown_webbook.html in jsdom\n");
+  console.log("# P0+P1 verification harness — built new.app.md.html in jsdom\n");
   for (const r of results) {
     if (r.verdict === "PASS") pass++;
     else if (r.verdict === "FAIL") fail++;

@@ -5,7 +5,7 @@ import re
 import sys
 import urllib.request
 
-DEFAULT_URL = "https://elasto-c.github.io/markdown-webbook/dist/markdown_webbook.html"
+DEFAULT_URL = "https://elasto-c.github.io/md.html/dist/new.app.md.html"
 VERSION_RE = re.compile(rb'\bAPP_VERSION\s*=\s*["\']([^"\']+)["\']')
 
 
@@ -15,7 +15,7 @@ def main():
     parser.add_argument("--url", default=DEFAULT_URL)
     parser.add_argument("--timeout", type=float, default=20)
     args = parser.parse_args()
-    request = urllib.request.Request(args.url, headers={"User-Agent": "Markdown-Webbook-release-check/1"})
+    request = urllib.request.Request(args.url, headers={"User-Agent": "md-html-release-check/1"})
     try:
         with urllib.request.urlopen(request, timeout=args.timeout) as response:
             if response.status != 200:
@@ -33,7 +33,7 @@ def main():
     if actual != args.expect:
         print(f"live demo check: FAIL — public demo is {actual}, expected {args.expect} ({final_url})", file=sys.stderr)
         return 1
-    print(f"live demo check: PASS — {final_url} serves Markdown Webbook {actual} ({len(html)} bytes)")
+    print(f"live demo check: PASS — {final_url} serves md.html {actual} ({len(html)} bytes)")
     return 0
 
 

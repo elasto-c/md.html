@@ -29,7 +29,7 @@ const path = require("node:path");
 
 const { JSDOM, VirtualConsole } = require("jsdom");
 const html = fs.readFileSync(
-    path.join(__dirname, "..", "dist", "markdown_webbook.html"),
+    path.join(__dirname, "..", "dist", "new.app.md.html"),
     "utf8",
 );
 const virtualConsole = new VirtualConsole();
@@ -77,7 +77,7 @@ const toggleFor = (text) => {
     return link && link.parentElement.querySelector(":scope > button.toc-toggle");
 };
 const open = async (markdown) => {
-    window.MDWebbook.openMarkdown(markdown);
+    window.MDHtml.openMarkdown(markdown);
     await wait(35);
     await Promise.resolve();
 };
@@ -103,9 +103,9 @@ function report() {
 
 (async () => {
     await wait(180);
-    const W = window.MDWebbook;
-    if (!W || W.version !== "1.9.5") {
-        console.error("FATAL: expected Markdown Webbook 1.9.4", W && W.version, jsdomErrors.slice(0, 4));
+    const W = window.MDHtml;
+    if (!W || W.version !== "1.9.6") {
+        console.error("FATAL: expected md.html 1.9.6", W && W.version, jsdomErrors.slice(0, 4));
         process.exitCode = 1;
         dom.window.close();
         return;

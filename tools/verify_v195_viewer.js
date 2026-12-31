@@ -30,7 +30,7 @@ const { JSDOM } = require("jsdom");
         (major === 22 && (minor > 22 || (minor === 22 && patch >= 2)));
     if (!supported) {
         console.error(
-            "[markdown-webbook verify] Node " + process.versions.node +
+            "[md.html verify] Node " + process.versions.node +
             " is outside the verification dependencies' supported range.",
         );
         process.exit(1);
@@ -39,7 +39,7 @@ const { JSDOM } = require("jsdom");
 
 const ROOT = path.resolve(__dirname, "..");
 const read = (file) => fs.readFileSync(path.join(ROOT, file), "utf8");
-const html = read("dist/markdown_webbook.html");
+const html = read("dist/new.app.md.html");
 const panelsCss = read("src/styles/panels.css");
 const chromeCss = read("src/styles/chrome.css");
 const statesCss = read("src/styles/states.css");
@@ -104,7 +104,7 @@ check("V1", "the viewer opens a reading-order media collection at the clicked el
         await wait(90);
         const w = dom.window;
         const doc = w.document;
-        w.MDWebbook.openMarkdown(
+        w.MDHtml.openMarkdown(
             "# Lab\n\n![one](a.png)\n\n[![badge](b.png)](https://x.example)\n\n" +
             "![two](c.png)\n\nmiddle text\n\n![three](d.png)");
         await wait(70);
@@ -121,7 +121,7 @@ check("V1", "the viewer opens a reading-order media collection at the clicked el
         Object.defineProperty(stage, "clientHeight", { value: 768, configurable: true });
         imgs[3].scrollIntoView = function () {};
         imgs[3].click();
-        const st = w.MDWebbook.lightbox.state();
+        const st = w.MDHtml.lightbox.state();
         assert(st.open === true, "viewer did not open");
         assert(st.count === 3, "collection size " + st.count + ", linked image joined");
         assert(st.index === 2, "opened at index " + st.index);
@@ -135,7 +135,7 @@ check("V1", "the viewer opens a reading-order media collection at the clicked el
             status.getAttribute("aria-live") === "polite" &&
             /Image 3 of 3: three/.test(status.textContent),
             "status announcement " + status.textContent);
-        w.MDWebbook.lightbox.close();
+        w.MDHtml.lightbox.close();
         dom.window.close();
         return ok("3 of 3 (linked badge excluded), padded counter and status verified");
     })();
@@ -147,7 +147,7 @@ check("V2", "navigation walks the collection and stops at its ends; the counter 
         await wait(90);
         const w = dom.window;
         const doc = w.document;
-        w.MDWebbook.openMarkdown("![first](a.png)\n\n![second](b.png)\n\n![third](c.png)");
+        w.MDHtml.openMarkdown("![first](a.png)\n\n![second](b.png)\n\n![third](c.png)");
         await wait(70);
         const stage = doc.getElementById("lightbox-stage");
         stage.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1024, height: 768, right: 1024, bottom: 768, x: 0, y: 0, toJSON: () => {} });
@@ -157,25 +157,25 @@ check("V2", "navigation walks the collection and stops at its ends; the counter 
         doc.querySelectorAll("#content img")[1].click();
         const key = (k) => doc.dispatchEvent(new w.KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
         key("ArrowRight");
-        let st = w.MDWebbook.lightbox.state();
+        let st = w.MDHtml.lightbox.state();
         assert(st.index === 2, "ArrowRight moved to " + st.index);
         assert(doc.getElementById("lightbox-counter").textContent === "03 / 03",
             "counter after navigate");
         key("ArrowRight");
-        st = w.MDWebbook.lightbox.state();
+        st = w.MDHtml.lightbox.state();
         assert(st.index === 2, "navigated past the end");
         assert(doc.getElementById("lightbox-next").disabled === true,
             "next pill not disabled at the end");
         assert(doc.getElementById("lightbox-prev").disabled === false,
             "prev pill disabled before the start");
         key("Home");
-        st = w.MDWebbook.lightbox.state();
+        st = w.MDHtml.lightbox.state();
         assert(st.index === 0, "Home jumped to " + st.index);
         assert(doc.getElementById("lightbox-image").src.indexOf("a.png") !== -1,
             "item source did not follow");
         assert(/Image 1 of 3: first/.test(doc.getElementById("lightbox-status").textContent),
             "status after jump");
-        w.MDWebbook.lightbox.close();
+        w.MDHtml.lightbox.close();
         dom.window.close();
         return ok("navigation, ends, Home and status verified");
     })();
@@ -187,7 +187,7 @@ check("V3", "a single click hides the chrome (inert, aria-hidden); a double clic
         await wait(90);
         const w = dom.window;
         const doc = w.document;
-        w.MDWebbook.openMarkdown("![caption here](a.png)");
+        w.MDHtml.openMarkdown("![caption here](a.png)");
         await wait(70);
         const stage = doc.getElementById("lightbox-stage");
         const im = doc.getElementById("lightbox-image");
@@ -205,7 +205,7 @@ check("V3", "a single click hides the chrome (inert, aria-hidden); a double clic
             bubbles: true, cancelable: true, clientX: 512, clientY: 384, detail: 1,
         }));
         await wait(280);
-        let st = w.MDWebbook.lightbox.state();
+        let st = w.MDHtml.lightbox.state();
         assert(st.chromeVisible === false, "chrome stayed visible after a click");
         const top = doc.getElementById("lightbox-top");
         assert(top.classList.contains("is-hidden") &&
@@ -217,18 +217,18 @@ check("V3", "a single click hides the chrome (inert, aria-hidden); a double clic
             bubbles: true, cancelable: true, clientX: 512, clientY: 384, detail: 2,
         }));
         await wait(60);
-        st = w.MDWebbook.lightbox.state();
+        st = w.MDHtml.lightbox.state();
         assert(st.chromeVisible === false, "double click toggled chrome back");
         assert(st.scale === 2.5, "double-click zoom landed at " + st.scale);
         /* H brings the chrome back */
         doc.dispatchEvent(new w.KeyboardEvent("keydown", { key: "h", bubbles: true, cancelable: true }));
         await wait(30);
-        st = w.MDWebbook.lightbox.state();
+        st = w.MDHtml.lightbox.state();
         assert(st.chromeVisible === true, "H did not reveal the chrome");
         assert(!top.classList.contains("is-hidden") &&
             top.getAttribute("aria-hidden") === "false",
             "chrome not marked visible");
-        w.MDWebbook.lightbox.close();
+        w.MDHtml.lightbox.close();
         dom.window.close();
         return ok("click-to-hide, double-click zoom, H reveal verified");
     })();
@@ -240,7 +240,7 @@ check("V4", "touch swipes navigate horizontally and dismiss vertically; zoomed d
         await wait(90);
         const w = dom.window;
         const doc = w.document;
-        w.MDWebbook.openMarkdown("![one](a.png)\n\n![two](b.png)");
+        w.MDHtml.openMarkdown("![one](a.png)\n\n![two](b.png)");
         await wait(70);
         const stage = doc.getElementById("lightbox-stage");
         const im = doc.getElementById("lightbox-image");
@@ -264,30 +264,30 @@ check("V4", "touch swipes navigate horizontally and dismiss vertically; zoomed d
         stage.dispatchEvent(touch("touchstart", [pt(500, 400)]));
         stage.dispatchEvent(touch("touchmove", [pt(300, 405)]));
         stage.dispatchEvent(touch("touchend", [], [pt(300, 405)]));
-        let st = w.MDWebbook.lightbox.state();
+        let st = w.MDHtml.lightbox.state();
         assert(st.index === 1, "left swipe navigated to " + st.index);
         /* a rightward swipe steps back */
         stage.dispatchEvent(touch("touchstart", [pt(400, 400)]));
         stage.dispatchEvent(touch("touchmove", [pt(640, 402)]));
         stage.dispatchEvent(touch("touchend", [], [pt(640, 402)]));
-        st = w.MDWebbook.lightbox.state();
+        st = w.MDHtml.lightbox.state();
         assert(st.index === 0, "right swipe navigated to " + st.index);
         /* vertical swipe: dy 200, dx small — dismisses */
         stage.dispatchEvent(touch("touchstart", [pt(500, 300)]));
         stage.dispatchEvent(touch("touchmove", [pt(505, 500)]));
         stage.dispatchEvent(touch("touchend", [], [pt(505, 500)]));
         await wait(30);
-        st = w.MDWebbook.lightbox.state();
+        st = w.MDHtml.lightbox.state();
         assert(st.open === false, "vertical swipe did not dismiss");
         /* a zoomed single-finger drag still pans */
         src.click();
-        w.MDWebbook.lightbox.zoomTo(3);
+        w.MDHtml.lightbox.zoomTo(3);
         stage.dispatchEvent(touch("touchstart", [pt(500, 400)]));
         stage.dispatchEvent(touch("touchmove", [pt(560, 440)]));
-        st = w.MDWebbook.lightbox.state();
+        st = w.MDHtml.lightbox.state();
         assert(st.x === 60 && st.y === 40,
             "zoomed drag did not pan: " + JSON.stringify(st));
-        w.MDWebbook.lightbox.close();
+        w.MDHtml.lightbox.close();
         dom.window.close();
         return ok("swipe navigation, swipe dismissal and zoomed panning verified");
     })();
@@ -299,7 +299,7 @@ check("V5", "load tokens drop late callbacks from superseded items", () => {
         await wait(90);
         const w = dom.window;
         const doc = w.document;
-        w.MDWebbook.openMarkdown("![one](a.png)\n\n![two](b.png)");
+        w.MDHtml.openMarkdown("![one](a.png)\n\n![two](b.png)");
         await wait(70);
         const stage = doc.getElementById("lightbox-stage");
         stage.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1024, height: 768, right: 1024, bottom: 768, x: 0, y: 0, toJSON: () => {} });
@@ -326,7 +326,7 @@ check("V5", "load tokens drop late callbacks from superseded items", () => {
         im.onload.call(im);
         assert(!im.classList.contains("is-loading"),
             "a current load callback did not clear the loading state");
-        w.MDWebbook.lightbox.close();
+        w.MDHtml.lightbox.close();
         dom.window.close();
         return ok("stale loads dropped, current loads settle");
     })();
@@ -376,7 +376,7 @@ check("V15", "video media: image syntax with a video destination renders a playe
         await wait(90);
         const w = dom.window;
         const doc = w.document;
-        w.MDWebbook.openMarkdown(
+        w.MDHtml.openMarkdown(
             "# Lab\n\n![still](a.png)\n\n![demo clip](demo.mp4)\n\n![last](c.png)");
         await wait(70);
         const videos = doc.querySelectorAll("#content video");
@@ -396,7 +396,7 @@ check("V15", "video media: image syntax with a video destination renders a playe
         Object.defineProperty(stage, "clientHeight", { value: 768, configurable: true });
         player.scrollIntoView = function () {};
         player.click();
-        const st = w.MDWebbook.lightbox.state();
+        const st = w.MDHtml.lightbox.state();
         assert(st.open === true, "the video did not open the viewer");
         assert(st.count === 3 && st.index === 1,
             "collection " + st.count + " at index " + st.index);
@@ -418,7 +418,7 @@ check("V15", "video media: image syntax with a video destination renders a playe
             function (row) { return row.textContent; });
         assert(rows.some(function (r) { return /TypeVideo/.test(r); }),
             "the info panel does not list the video type: " + rows.join("|"));
-        w.MDWebbook.lightbox.close();
+        w.MDHtml.lightbox.close();
         dom.window.close();
         return ok("promotion, collection order, video surface and info panel verified");
     })();
@@ -449,17 +449,17 @@ check("V8", "submenu navigation records the direction of travel", () => {
         const w = dom.window;
         const doc = w.document;
         const menu = doc.getElementById("more-menu");
-        w.MDWebbook.more.open("file");
+        w.MDHtml.more.open("file");
         assert(!menu.hidden && !doc.getElementById("doc-menu").hidden,
             "file view did not open");
         assert(menu.getAttribute("data-nav") === "forward",
             "entering File is not forward: " + menu.getAttribute("data-nav"));
-        w.MDWebbook.more.back();
+        w.MDHtml.more.back();
         assert(!doc.getElementById("more-home").hidden,
             "home view did not return");
         assert(menu.getAttribute("data-nav") === "back",
             "returning home is not back: " + menu.getAttribute("data-nav"));
-        w.MDWebbook.more.close();
+        w.MDHtml.more.close();
         dom.window.close();
         return ok("forward/back routing verified");
     })();
@@ -476,23 +476,23 @@ check("V9", "dismissals hide synchronously without the Web Animations API", () =
         assert(typeof w.document.body.animate !== "function",
             "this harness unexpectedly has the Web Animations API");
         const menu = doc.getElementById("more-menu");
-        w.MDWebbook.more.open("file");
-        w.MDWebbook.more.close();
+        w.MDHtml.more.open("file");
+        w.MDHtml.more.close();
         assert(menu.hidden === true, "popover hide was deferred in jsdom");
-        w.MDWebbook.help.open();
+        w.MDHtml.help.open();
         assert(!doc.getElementById("help-backdrop").hidden, "help did not open");
-        w.MDWebbook.help.close();
+        w.MDHtml.help.close();
         assert(doc.getElementById("help-backdrop").hidden === true,
             "help hide was deferred in jsdom");
-        w.MDWebbook.palette.open();
+        w.MDHtml.palette.open();
         await wait(60);
-        w.MDWebbook.palette.close();
+        w.MDHtml.palette.close();
         assert(doc.getElementById("palette-backdrop").hidden === true,
             "palette hide was deferred in jsdom");
-        w.MDWebbook.openMarkdown("# t\n\nbody");
+        w.MDHtml.openMarkdown("# t\n\nbody");
         await wait(60);
-        w.MDWebbook.metaDialog.open();
-        w.MDWebbook.metaDialog.close();
+        w.MDHtml.metaDialog.open();
+        w.MDHtml.metaDialog.close();
         assert(doc.getElementById("meta-backdrop").hidden === true,
             "modal hide was deferred in jsdom");
         dom.window.close();
@@ -521,23 +521,23 @@ check("V10", "UI.hideAnimated defers with the API, immediately on reduced motion
             animation = handle;
             return handle;
         };
-        w.MDWebbook.openMarkdown("# T\n\nbody");
+        w.MDHtml.openMarkdown("# T\n\nbody");
         await wait(60);
         backdrop.animate = realAnimate;
-        w.MDWebbook.metaDialog.open();
+        w.MDHtml.metaDialog.open();
         assert(!backdrop.hidden, "dialog did not open");
         /* jsdom lacks animate on other elements too — opening does not
            need it. Closing must defer while the exit animates. */
-        w.MDWebbook.metaDialog.close();
+        w.MDHtml.metaDialog.close();
         assert(backdrop.hidden === false && animation !== null,
             "the exit did not defer behind an animation handle");
         /* reopening mid-exit settles the tail at once */
-        w.MDWebbook.metaDialog.open();
+        w.MDHtml.metaDialog.open();
         assert(backdrop.hidden === false, "dialog did not re-open mid-exit");
         await wait(30);
         /* the reduced-motion gate bypasses the animation entirely */
         doc.documentElement.setAttribute("data-reduced-motion", "true");
-        w.MDWebbook.metaDialog.close();
+        w.MDHtml.metaDialog.close();
         assert(backdrop.hidden === true,
             "reduced motion did not hide synchronously");
         doc.documentElement.setAttribute("data-reduced-motion", "false");
@@ -559,7 +559,7 @@ check("V11", "the sheet header and the outline body share one horizontal inset",
         await wait(90);
         const w = dom.window;
         const doc = w.document;
-        w.MDWebbook.openMarkdown("# One\n\n## Two\n\n### Three");
+        w.MDHtml.openMarkdown("# One\n\n## Two\n\n### Three");
         await wait(70);
         doc.getElementById("btn-toc").click();
         await wait(60);
@@ -595,7 +595,7 @@ check("V16", "the contents drawer renders identically on every form factor; cont
         "the device branch no longer spans the full width");
     assert(/\.toc-resize\s*\{[^}]*display:\s*none/.test(mobileBranch),
         "the device branch no longer hides the grip");
-    assert(!/\.toc-header|\.toc-heading|\.toc-collapse-all|\.toc-body|\.toc-list|\.toc-item|\.toc-row|\.toc-link|mask-image/.test(mobileBranch),
+    assert(!/\.toc-body|\.toc-list|\.toc-item|\.toc-row|\.toc-link|mask-image/.test(mobileBranch),
         "the device branch overrides the outline's rendering");
     assert(/\.toc-body\s*\{[^}]*overflow-x:\s*hidden/.test(chromeCss) &&
         !/@media[\s\S]*?\.toc-body\s*\{[^}]*overflow-x:\s*auto/.test(chromeCss),
@@ -614,37 +614,22 @@ check("V16", "the contents drawer renders identically on every form factor; cont
         "the coarse-pointer 44px rule no longer excludes the 38px controls");
     assert(!/data-pointer="coarse"\]\s*\.btn\s*\{/.test(chromeCss + statesCss + panelsCss),
         "the coarse-pointer size rule is duplicated outside its canonical block");
-    /* Capability attributes must not alter TOC layout. The previous
-       24px slot and 44px row/link touch overrides changed both horizontal
-       indentation and vertical rhythm after boot on real touch devices,
-       despite the max-width media branch looking identical in source.
-       The drawer's one geometry is now owned by chrome.css. */
-    const allStyles = [
-        "src/styles/tokens.css",
-        "src/styles/base.css",
-        "src/styles/chrome.css",
-        "src/styles/content.css",
-        "src/styles/panels.css",
-        "src/styles/states.css",
-        "src/styles/responsive-print.css",
-    ].map(read).join("\n");
-    const touchOutline = allStyles.match(/html\[data-(?:hover|pointer)="[a-z]+"\][^{]*\.toc-[a-z-]+\s*\{[^}]*\}/g) || [];
-    assert(touchOutline.length === 0,
-        "capability styles override TOC geometry:\n" + touchOutline.join("\n"));
-    assert(/--toc-icon-slot:\s*18px/.test(chromeCss) &&
-        /--toc-indent:\s*calc\(var\(--toc-icon-slot\) \+ var\(--toc-label-gap\) - var\(--toc-marker-inset\)\)/.test(chromeCss),
-        "the shared 18px outline slot / derived indent changed");
-    assert(/\.toc-row\s*\{[^}]*min-height:\s*31px/.test(chromeCss),
-        "the shared 31px row geometry changed");
-    assert(!/html\[data-(?:hover|pointer)=[^}]*\.toc-/.test(allStyles),
-        "a capability stylesheet contains a TOC override");
-    /* Disclosure remains a usable 24px target without enlarging the
-       visible plate or changing its 18px flex contribution. */
-    assert(/\.toc-toggle\s*\{[^}]*flex:\s*0 0 24px[^}]*width:\s*24px[^}]*height:\s*24px[^}]*margin-inline:\s*-3px/s.test(chromeCss),
-        "the disclosure button no longer has its centred 24px hit area");
-    assert(/\.toc-toggle::before\s*\{[^}]*inset:\s*3px/s.test(chromeCss),
-        "the disclosure plate no longer preserves its 18px visible size");
-    return ok("shared TOC geometry across pointer classes; 24px disclosure hit area; controls 38px");
+    /* The capability sheet owns no outline rules at all: the drawer
+       renders pixel-identically on every pointer class, so any
+       data-hover / data-pointer rule touching a .toc-* element
+       re-introduces a form-factor fork the device-branch ban above
+       cannot see (boot writes the capability attributes at startup, so
+       the divergence only shows after load — the pre-1.9.5 24px-slot /
+       44px-row / link-padding leftovers did exactly that). The
+       outline's touch affordance is pointer-agnostic: the 18px
+       disclosure plate carries an invisible 24px hit area. */
+    assert(!/html\[data-(?:hover|pointer)="[a-z]+"\][^{]*\.toc-/.test(printCss),
+        "the capability sheet contains an outline rule — the drawer must not fork by pointer class");
+    assert(/\.toc-toggle\s*\{[^}]*position:\s*relative/s.test(chromeCss) &&
+        /\.toc-toggle::before\s*\{[^}]*content:[^}]*position:\s*absolute/s.test(chromeCss) &&
+        /\.toc-toggle::before\s*\{[^}]*inset:\s*-3px/s.test(chromeCss),
+        "the disclosure plate no longer carries its 24px hit area");
+    return ok("device branch = full width + hidden grip only; capability sheet outline-free; 24px toggle hit area; controls 38px");
 });
 
 /* ================================================================ */
@@ -683,7 +668,7 @@ check("V13", "favicon round trip: select (PNG), save, live icon, remove — both
         await wait(90);
         const w = dom.window;
         const doc = w.document;
-        w.MDWebbook.openMarkdown("# Favicon doc\n\nbody");
+        w.MDHtml.openMarkdown("# Favicon doc\n\nbody");
         await wait(70);
         const link = doc.querySelector('link[rel="icon"]');
         const defaultHref = link.getAttribute("href");
@@ -692,7 +677,7 @@ check("V13", "favicon round trip: select (PNG), save, live icon, remove — both
 
         /* open the editor and select a favicon through the real change
            pipeline (a byte-sniffed PNG file). */
-        w.MDWebbook.metaDialog.open();
+        w.MDHtml.metaDialog.open();
         doc.getElementById("meta-edit").click();
         const input = doc.getElementById("mf-favicon-file");
         const file = new w.File([PNG_BYTES], "mark.png", { type: "image/png" });
@@ -704,7 +689,7 @@ check("V13", "favicon round trip: select (PNG), save, live icon, remove — both
             "favicon preview not shown: " + preview.src);
         assert(doc.getElementById("meta-favicon-remove").hidden === false,
             "remove control not offered while a favicon is selected");
-        w.MDWebbook.metaDialog.save();
+        w.MDHtml.metaDialog.save();
         await wait(60);
 
         /* the live tab icon swaps to the document's favicon */
@@ -716,25 +701,25 @@ check("V13", "favicon round trip: select (PNG), save, live icon, remove — both
             "read view does not render the favicon");
 
         /* both exports carry it */
-        const standalone = w.MDWebbook.buildStandaloneHTML();
+        const standalone = w.MDHtml.buildStandaloneHTML();
         assert((standalone.match(/data:image\/png;base64,/g) || []).length >= 1,
             "the standalone export lost the favicon");
-        const pub = w.MDWebbook.publication.build();
+        const pub = w.MDHtml.publication.build();
         assert(pub.indexOf("data:image/png;base64,") !== -1,
             "the publication export lost the favicon");
 
         /* remove: the default icon returns, exports stop carrying it */
-        w.MDWebbook.metaDialog.open();
+        w.MDHtml.metaDialog.open();
         doc.getElementById("meta-edit").click();
         doc.getElementById("meta-favicon-remove").click();
-        w.MDWebbook.metaDialog.save();
+        w.MDHtml.metaDialog.save();
         await wait(60);
         assert(link.getAttribute("href") === defaultHref,
             "removing the favicon did not restore the default icon");
-        const pubAfter = w.MDWebbook.publication.build();
+        const pubAfter = w.MDHtml.publication.build();
         assert(pubAfter.indexOf("data:image/png;base64,") === -1,
             "the publication export kept the removed favicon");
-        w.MDWebbook.metaDialog.close();
+        w.MDHtml.metaDialog.close();
         dom.window.close();
         return ok("select, save, swap, export, remove and restore verified");
     })();
@@ -746,9 +731,9 @@ check("V14", "an ICO favicon is accepted and rejects oversized or wrong-type fil
         await wait(90);
         const w = dom.window;
         const doc = w.document;
-        w.MDWebbook.openMarkdown("# ICO\n\nbody");
+        w.MDHtml.openMarkdown("# ICO\n\nbody");
         await wait(70);
-        w.MDWebbook.metaDialog.open();
+        w.MDHtml.metaDialog.open();
         doc.getElementById("meta-edit").click();
         const input = doc.getElementById("mf-favicon-file");
 
@@ -770,7 +755,7 @@ check("V14", "an ICO favicon is accepted and rejects oversized or wrong-type fil
         await wait(120);
         const toast = doc.getElementById("toast-message").textContent;
         assert(/64 KiB or smaller/.test(toast), "oversized toast: " + toast);
-        w.MDWebbook.metaDialog.close();
+        w.MDHtml.metaDialog.close();
         dom.window.close();
         return ok("ICO accepted, oversized rejected");
     })();

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Optional Chromium interaction/viewport smoke test for Markdown Webbook v1.9.3.
+"""Optional Chromium interaction/viewport smoke test for md.html (v1.9.3-era suite, extended).
 
 This diagnostic exercises the canonical built HTML in an in-memory browser page.
 It is not a substitute for `npm run verify` and does not claim to validate
@@ -14,7 +14,7 @@ import sys
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-ARTIFACT = ROOT / "dist" / "markdown_webbook.html"
+ARTIFACT = ROOT / "dist" / "new.app.md.html"
 if not ARTIFACT.is_file():
     raise SystemExit(f"Build the canonical artifact first: {ARTIFACT}")
 
@@ -29,7 +29,7 @@ def record(name, passed, detail=""):
 
 with sync_playwright() as playwright:
     launch = {"headless": True}
-    executable = os.environ.get("MARKDOWN_WEBBOOK_CHROMIUM") or shutil.which("chromium") or shutil.which("chromium-browser")
+    executable = os.environ.get("MD_HTML_CHROMIUM") or os.environ.get("MARKDOWN_WEBBOOK_CHROMIUM") or shutil.which("chromium") or shutil.which("chromium-browser")
     if executable:
         launch["executable_path"] = executable
     try:
@@ -44,9 +44,9 @@ with sync_playwright() as playwright:
     page_errors = []
     page.on("pageerror", lambda error: page_errors.append(str(error)))
     # Load the canonical artifact as a real file:// document: this is how
-    # the product is opened, and it gives the page a real origin so
-    # localStorage-based persistence is actually exercised (an in-memory
-    # set_content page is an opaque origin where storage is denied).
+    # the product is opened, and it gives the page a real origin (browser
+    # persistence is retired in 1.9.6 — a storage probe below confirms the
+    # stores stay empty even on a real origin).
     page.goto(ARTIFACT.as_uri(), wait_until="domcontentloaded")
     page.wait_for_timeout(120)
 
@@ -56,6 +56,15 @@ with sync_playwright() as playwright:
         return value
 
     check("application boots without fatal panel", "!document.querySelector('#fatal') || document.querySelector('#fatal').hidden")
+    check(
+        "browser storage stays empty on a real file:// origin (1.9.6)",
+        "(() => { try { return localStorage.length === 0 && sessionStorage.length === 0; }"
+        " catch (e) { return true; } })()",
+    )
+    check(
+        "compiled designation is the app profile with a default document",
+        "window.MDHTML_COMPILED && window.MDHTML_COMPILED.profile === 'app' && window.MDHTML_COMPILED.docRole === 'default'",
+    )
     check(
         "unified toolbar has TOC, Search and More controls only",
         "JSON.stringify([...document.querySelectorAll('#app-toolbar button')].map(button => button.id)) === '[\\\"btn-toc\\\",\\\"btn-search\\\",\\\"btn-more\\\"]'",
@@ -73,12 +82,28 @@ with sync_playwright() as playwright:
 
     page.click("#mi-file")
     check(
-        "File route retains import/export groups behind one separation line",
+        "File route carries Import/Export groups, each with its settings route (1.9.6)",
         "(() => { const p = document.getElementById('doc-menu');"
         " const labels = [...p.querySelectorAll('.section-label')].map(x => x.textContent.trim());"
-        " const sep = p.querySelectorAll('.menu-separation-line');"
-        " return !p.hidden && labels.join('|') === 'Import|Export' && sep.length === 1"
-        " && sep[0].nextElementSibling.id === 'mi-strip'; })()",
+        " const ig = document.getElementById('file-import-group');"
+        " const eg = document.getElementById('file-export-group');"
+        " const icon = document.getElementById('mi-import-settings');"
+        " const iconCss = icon ? getComputedStyle(icon) : null;"
+        " return !p.hidden && labels.join('|') === 'Import|Export' && !!ig && !!eg"
+        " && ig.contains(document.getElementById('mi-paste'))"
+        " && eg.contains(document.getElementById('mi-print'))"
+        " && iconCss && iconCss.width === '26px' && iconCss.height === '26px'; })()",
+    )
+    # The settings menus route File -> settings -> back to File.
+    page.click("#mi-import-settings")
+    check(
+        "Import Settings opens from the group's adjust icon",
+        "!document.getElementById('import-settings').hidden && document.getElementById('mi-import-settings').getAttribute('aria-expanded') === 'true'",
+    )
+    page.locator("#import-settings [data-menu-back]").click()
+    check(
+        "Import Settings back returns to the File panel",
+        "!document.getElementById('doc-menu').hidden && document.activeElement.id === 'mi-import-settings'",
     )
     check(
         "menu surface is the shared 264px / 10px component",
@@ -88,7 +113,7 @@ with sync_playwright() as playwright:
     page.locator("#doc-menu [data-menu-back]").click()
     page.click("#mi-edit")
     check("Edit route opens existing metadata editor", "!document.getElementById('edit-menu').hidden")
-    page.click("#mi-meta")
+    page.click("#mi-meta-edit")
     # 1.9.5: the popover's dismissal and the dialog's reveal both animate;
     # assert the settled end state (the animation contract: hidden lands
     # within ~200ms).
@@ -98,40 +123,40 @@ with sync_playwright() as playwright:
     page.wait_for_timeout(260)
     check("metadata dialog dismisses normally", "document.getElementById('meta-backdrop').hidden")
 
-    page.evaluate("window.MDWebbook.openMarkdown('# Test\\n\\nSome content for Find.\\n\\n## Second\\n\\nMore text.')")
+    page.evaluate("window.MDHtml.openMarkdown('# Test\\n\\nSome content for Find.\\n\\n## Second\\n\\nMore text.')")
     page.wait_for_timeout(90)
     page.click("#btn-more")
     page.click("#mi-view")
     page.click('[data-setting="autoHide"] [data-value="on"]')
-    check("auto-hide setting applies to root and Settings", "document.documentElement.dataset.autoHide === 'on' && window.MDWebbook.settings.get('autoHide') === 'on'")
+    check("auto-hide setting applies to root and Settings", "document.documentElement.dataset.autoHide === 'on' && window.MDHtml.settings.get('autoHide') === 'on'")
     page.locator("#aa-popover [data-menu-back]").click()
     page.keyboard.press("Escape")
 
-    page.evaluate("document.activeElement.blur(); window.MDWebbook.toolbar.updateScroll(0); window.MDWebbook.toolbar.updateScroll(120); window.MDWebbook.toolbar.updateScroll(165)")
-    check("toolbar hides after sustained downward threshold", "window.MDWebbook.toolbar.state().hidden === true && document.documentElement.dataset.toolbarHidden === 'true'")
-    page.evaluate("window.MDWebbook.toolbar.updateScroll(145); window.MDWebbook.toolbar.updateScroll(120)")
-    check("toolbar reveals after upward threshold", "window.MDWebbook.toolbar.state().hidden === false")
+    page.evaluate("document.activeElement.blur(); window.MDHtml.toolbar.updateScroll(0); window.MDHtml.toolbar.updateScroll(120); window.MDHtml.toolbar.updateScroll(165)")
+    check("toolbar hides after sustained downward threshold", "window.MDHtml.toolbar.state().hidden === true && document.documentElement.dataset.toolbarHidden === 'true'")
+    page.evaluate("window.MDHtml.toolbar.updateScroll(145); window.MDHtml.toolbar.updateScroll(120)")
+    check("toolbar reveals after upward threshold", "window.MDHtml.toolbar.state().hidden === false")
 
-    page.evaluate("window.MDWebbook.toolbar.setHidden(true); document.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientY: 10, pointerType: 'mouse' }))")
-    check("top-edge pointer movement reveals toolbar", "window.MDWebbook.toolbar.state().hidden === false")
-    page.evaluate("window.MDWebbook.toolbar.setHidden(true); document.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientY: 10, pointerType: 'touch' }))")
-    check("top-edge touch press reveals toolbar", "window.MDWebbook.toolbar.state().hidden === false")
+    page.evaluate("window.MDHtml.toolbar.setHidden(true); document.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientY: 10, pointerType: 'mouse' }))")
+    check("top-edge pointer movement reveals toolbar", "window.MDHtml.toolbar.state().hidden === false")
+    page.evaluate("window.MDHtml.toolbar.setHidden(true); document.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientY: 10, pointerType: 'touch' }))")
+    check("top-edge touch press reveals toolbar", "window.MDHtml.toolbar.state().hidden === false")
 
-    page.evaluate("document.getElementById('btn-more').focus(); window.MDWebbook.toolbar.updateScroll(0); window.MDWebbook.toolbar.updateScroll(150)")
-    check("focused toolbar control suspends auto-hide", "window.MDWebbook.toolbar.state().hidden === false")
-    page.evaluate("document.activeElement.blur(); window.MDWebbook.more.open('view'); window.MDWebbook.toolbar.updateScroll(0); window.MDWebbook.toolbar.updateScroll(150)")
-    check("open More view suspends auto-hide", "window.MDWebbook.toolbar.state().hidden === false")
-    page.evaluate("window.MDWebbook.more.close()")
+    page.evaluate("document.getElementById('btn-more').focus(); window.MDHtml.toolbar.updateScroll(0); window.MDHtml.toolbar.updateScroll(150)")
+    check("focused toolbar control suspends auto-hide", "window.MDHtml.toolbar.state().hidden === false")
+    page.evaluate("document.activeElement.blur(); window.MDHtml.more.open('view'); window.MDHtml.toolbar.updateScroll(0); window.MDHtml.toolbar.updateScroll(150)")
+    check("open More view suspends auto-hide", "window.MDHtml.toolbar.state().hidden === false")
+    page.evaluate("window.MDHtml.more.close()")
 
     # The reading-progress line must stay visible at the top of the viewport
     # even while the auto-hiding toolbar is collapsed.
-    page.evaluate("window.scrollTo(0, 0); document.activeElement.blur(); window.MDWebbook.toolbar.updateScroll(0); window.MDWebbook.toolbar.setHidden(true); window.scrollTo(0, 400); window.MDWebbook.toolbar.updateScroll(400)")
+    page.evaluate("window.scrollTo(0, 0); document.activeElement.blur(); window.MDHtml.toolbar.updateScroll(0); window.MDHtml.toolbar.setHidden(true); window.scrollTo(0, 400); window.MDHtml.toolbar.updateScroll(400)")
     page.wait_for_timeout(260)
     check(
         "hidden toolbar keeps the read-progress line pinned to the viewport top",
         "(() => { const bar = document.getElementById('read-progress');"
         " const r = bar.getBoundingClientRect(); const cs = getComputedStyle(bar);"
-        " return window.MDWebbook.toolbar.state().hidden === true &&"
+        " return window.MDHtml.toolbar.state().hidden === true &&"
         " cs.position === 'fixed' && cs.display !== 'none' &&"
         " Math.abs(r.top) < 1 && r.height > 0; })()",
     )
@@ -151,7 +176,7 @@ with sync_playwright() as playwright:
         r" queries.every((q) => allowed.includes(q.replace(/\s+/g, ''))) &&"
         " ('hover' in attrs) && ('pointer' in attrs) && ('reducedMotion' in attrs); })()",
     )
-    page.evaluate("window.MDWebbook.toolbar.updateScroll(0); window.scrollTo(0, 0)")
+    page.evaluate("window.MDHtml.toolbar.updateScroll(0); window.scrollTo(0, 0)")
 
     # The reported flicker: with auto-hide on, continuous downward scrolling
     # briefly switched the toolbar hidden → visible → hidden. Root cause was
@@ -160,37 +185,37 @@ with sync_playwright() as playwright:
     # wheel events over a long document and require the toolbar to stay
     # hidden without a single reveal transition once hidden.
     page.evaluate(
-        "window.MDWebbook.openMarkdown('# Long reading document\\n\\n' + 'text paragraph\\n\\n'.repeat(220))"
+        "window.MDHtml.openMarkdown('# Long reading document\\n\\n' + 'text paragraph\\n\\n'.repeat(220))"
     )
     page.wait_for_timeout(120)
-    page.evaluate("window.MDWebbook.toolbar.updateScroll(0); window.scrollTo(0, 0)")
+    page.evaluate("window.MDHtml.toolbar.updateScroll(0); window.scrollTo(0, 0)")
     page.wait_for_timeout(120)
     reveals = 0
     hidden_seen = False
     for _ in range(10):
         page.mouse.wheel(0, 120)
         page.wait_for_timeout(110)
-        hidden_now = page.evaluate("window.MDWebbook.toolbar.state().hidden")
+        hidden_now = page.evaluate("window.MDHtml.toolbar.state().hidden")
         if hidden_now:
             hidden_seen = True
         elif hidden_seen:
             reveals += 1
     record("toolbar stays hidden through continuous downward wheel scroll", hidden_seen and reveals == 0,
            f"hiddenSeen={hidden_seen} reveals={reveals}")
-    page.evaluate("window.MDWebbook.toolbar.updateScroll(0); window.scrollTo(0, 0)")
+    page.evaluate("window.MDHtml.toolbar.updateScroll(0); window.scrollTo(0, 0)")
     page.wait_for_timeout(200)
     page.mouse.wheel(0, 300)
     page.wait_for_timeout(200)
     page.mouse.wheel(0, -400)
     page.wait_for_timeout(250)
     check("toolbar still reveals on genuine upward scroll after the slide-out fix",
-          "window.MDWebbook.toolbar.state().hidden === false")
-    page.evaluate("window.MDWebbook.toolbar.updateScroll(0); window.scrollTo(0, 0)")
+          "window.MDHtml.toolbar.state().hidden === false")
+    page.evaluate("window.MDHtml.toolbar.updateScroll(0); window.scrollTo(0, 0)")
     page.wait_for_timeout(150)
 
-    page.evaluate("window.MDWebbook.toolbar.setHidden(true)")
+    page.evaluate("window.MDHtml.toolbar.setHidden(true)")
     page.keyboard.press("Control+f")
-    check("Find opens from shortcut and reveals/focuses toolbar search", "window.MDWebbook.find.state().open && !window.MDWebbook.toolbar.state().hidden && document.activeElement.id === 'find-input'")
+    check("Find opens from shortcut and reveals/focuses toolbar search", "window.MDHtml.find.state().open && !window.MDHtml.toolbar.state().hidden && document.activeElement.id === 'find-input'")
     check(
         "Find is a 48px chrome row with 32px field and buttons",
         "(() => { const layer = document.getElementById('findbar');"
@@ -204,7 +229,7 @@ with sync_playwright() as playwright:
     # The Find row docks to the reading-progress line at the top of the
     # viewport; an upward scroll reveals the toolbar again and returns the
     # row below it.
-    page.evaluate("document.activeElement.blur(); window.MDWebbook.toolbar.updateScroll(0); window.scrollTo(0, 0)")
+    page.evaluate("document.activeElement.blur(); window.MDHtml.toolbar.updateScroll(0); window.scrollTo(0, 0)")
     page.wait_for_timeout(150)
     for _ in range(4):
         page.mouse.wheel(0, 120)
@@ -212,8 +237,8 @@ with sync_playwright() as playwright:
     docked = page.evaluate("""(() => {
       const layer = document.getElementById('findbar');
       return {
-        hidden: window.MDWebbook.toolbar.state().hidden,
-        findOpen: window.MDWebbook.find.state().open,
+        hidden: window.MDHtml.toolbar.state().hidden,
+        findOpen: window.MDHtml.find.state().open,
         top: layer.getBoundingClientRect().top,
       };
     })()""")
@@ -223,7 +248,7 @@ with sync_playwright() as playwright:
     page.mouse.wheel(0, -400)
     page.wait_for_timeout(300)
     restored = page.evaluate("""(() => ({
-      hidden: window.MDWebbook.toolbar.state().hidden,
+      hidden: window.MDHtml.toolbar.state().hidden,
       top: document.getElementById('findbar').getBoundingClientRect().top,
     }))()""")
     record("upward scroll reveals the toolbar and returns the Find row below it",
@@ -231,17 +256,17 @@ with sync_playwright() as playwright:
            f"top={restored['top']:.1f}")
     # Menu and Find are mutually exclusive: each opening path dismisses the other.
     page.click("#btn-more")
-    check("opening a menu dismisses the findbar", "!window.MDWebbook.find.state().open && window.MDWebbook.more.state().open")
+    check("opening a menu dismisses the findbar", "!window.MDHtml.find.state().open && window.MDHtml.more.state().open")
     page.keyboard.press("Escape")
-    page.evaluate("window.MDWebbook.find.open()")
-    check("opening Find dismisses the menu", "!window.MDWebbook.more.state().open && window.MDWebbook.find.state().open")
+    page.evaluate("window.MDHtml.find.open()")
+    check("opening Find dismisses the menu", "!window.MDHtml.more.state().open && window.MDHtml.find.state().open")
     page.click("#find-close")
     check("Find restores focus to Search trigger", "document.activeElement.id === 'btn-search'")
 
     page.click("#btn-more")
     page.click("#mi-view")
     page.click('[data-setting="align"] [data-value="center"]')
-    check("centre text alignment is persisted and applied", "window.MDWebbook.settings.get('align') === 'center' && document.documentElement.dataset.align === 'center'")
+    check("centre text alignment is persisted and applied", "window.MDHtml.settings.get('align') === 'center' && document.documentElement.dataset.align === 'center'")
     check("alignment CSS leaves code and tables left-aligned", "getComputedStyle(document.querySelector('#content pre') || document.body).textAlign !== 'center' && document.querySelector('html[data-align=center] #content p') !== null")
     page.keyboard.press("Escape")
 
@@ -252,7 +277,7 @@ with sync_playwright() as playwright:
     for key, expected_px in (("s", 640), ("m", 768), ("l", 960)):
         for family in ("sans", "serif"):
             page.evaluate(
-                "([width, family]) => { const W = window.MDWebbook; W.settings.set('width', width); W.settings.set('family', family); }",
+                "([width, family]) => { const W = window.MDHtml; W.settings.set('width', width); W.settings.set('family', family); }",
                 [key, family],
             )
             measured = page.locator("main.container").evaluate(
@@ -273,11 +298,11 @@ with sync_playwright() as playwright:
     )
     record("all S/M/L measures are font-independent", same_across_families)
     record("S/M/L measures are distinct and progressively wider", distinct_and_ordered)
-    page.evaluate("window.MDWebbook.settings.set('width', 'm'); window.MDWebbook.settings.set('family', 'sans')")
+    page.evaluate("window.MDHtml.settings.set('width', 'm'); window.MDHtml.settings.set('family', 'sans')")
 
     # ---- Contents drawer: geometry, alignment, one-line links, resize ----
     page.evaluate(
-        "window.MDWebbook.openMarkdown("
+        "window.MDHtml.openMarkdown("
         "'# Top\\n\\n' + 'text\\n\\n'.repeat(30) +"
         "'## Nested one\\n\\n' + 'text\\n\\n'.repeat(20) +"
         "'### Deep ' + 'L'.repeat(700) + '\\n\\n' + 'text\\n\\n'.repeat(20) +"
@@ -441,7 +466,7 @@ with sync_playwright() as playwright:
     # contains beyond that is decided by the browser's print pipeline;
     # the app makes no outline/bookmark claim). ----
     page.evaluate(
-        "window.MDWebbook.openMarkdown("
+        "window.MDHtml.openMarkdown("
         "'# PDF Head One\\n\\n' + 'text\\n\\n'.repeat(40) +"
         "'## PDF Section A\\n\\n' + 'text\\n\\n'.repeat(40) +"
         "'### PDF Deep A1\\n\\n' + 'text\\n\\n'.repeat(40) +"
@@ -449,12 +474,12 @@ with sync_playwright() as playwright:
     )
     page.wait_for_timeout(150)
     page.evaluate("""(() => {
-      window.MDWebbook.metaDialog.open();
+      window.MDHtml.metaDialog.open();
       document.getElementById('meta-edit').click();
       const set = (id, v) => { document.getElementById(id).value = v; };
       set('mf-title', 'PDF Metadata Doc');
-      window.MDWebbook.metaDialog.save();
-      window.MDWebbook.metaDialog.close();
+      window.MDHtml.metaDialog.save();
+      window.MDHtml.metaDialog.close();
     })()""")
     page.wait_for_timeout(150)
     import base64 as _b64
@@ -472,60 +497,52 @@ with sync_playwright() as playwright:
 
     # Copy Markdown embeds the same metadata block as Download .md.
     clip = page.evaluate("""(() => {
-      const text = window.MDWebbook.markdownExport();
+      const text = window.MDHtml.markdownExport();
       return { starts: text.indexOf('---\\ntitle: "PDF Metadata Doc"') === 0,
                hasBody: text.indexOf('# PDF Head One') > 0 };
     })()""")
     record("Markdown-out text (download/copy) embeds the effective metadata block",
            clip["starts"] and clip["hasBody"])
 
-    # ---- Share: present only with a valid canonical URL, before Command,
-    # opening the OS share sheet with a clipboard fallback, and travelling
-    # with the publication replica. ----
-    share_state = page.evaluate("""(() => {
-      const item = document.getElementById('mi-share');
-      const R = { hiddenWithoutCanonical: item.hidden };
-      window.MDWebbook.openMarkdown('---\\ncanonical: /only/relative\\n---\\n# Share doc\\ntext');
-      R.hiddenFromRelativeFrontmatter = item.hidden;
-      window.MDWebbook.openMarkdown('---\\ncanonical: https://share.example/doc\\n---\\n# Share doc\\ntext');
-      R.visibleWithCanonical = !item.hidden;
-      const order = [...document.querySelectorAll('#more-home .menu-body > button')].map((b) => b.id);
-      R.beforeCommand = order.indexOf('mi-share') === order.indexOf('mi-palette') - 1;
-      return R;
+    # ---- 1.9.6: the Share action is retired; the same slots verify the
+    # Boot API view parameters (a live fragment reload) and the export
+    # settings' effect on the Markdown-out bytes. ----
+    boot_view = page.evaluate("""(() => {
+      const before = getComputedStyle(document.documentElement).getPropertyValue('--toc-width');
+      return { mode: document.documentElement.getAttribute('data-mode'), hasShare: !!document.getElementById('mi-share'), before };
     })()""")
-    record("Share appears before Command only with a valid canonical URL",
-           share_state["visibleWithCanonical"] and share_state["beforeCommand"] and
-           share_state["hiddenWithoutCanonical"] and share_state["hiddenFromRelativeFrontmatter"])
-    share_flow = page.evaluate("""(() => new Promise((resolve) => {
-      const item = document.getElementById('mi-share');
-      const calls = [];
-      navigator.share = function (data) { calls.push(data); return Promise.resolve(); };
-      item.click();
-      setTimeout(() => {
-        navigator.share = undefined;
-        item.click();
-        setTimeout(() => {
-          const toast = document.getElementById('toast-message').textContent;
-          document.getElementById('toast-dismiss').click();
-          resolve({
-            sheetCalls: calls.length,
-            sheetTitle: calls[0] && calls[0].title,
-            sheetUrl: calls[0] && calls[0].url,
-            fallbackToast: toast,
-          });
-        }, 350);
-      }, 250);
-    }))()""")
-    record("Share invokes the OS sheet (title + URL) and falls back to copying the link",
-           share_flow["sheetCalls"] == 1 and share_flow["sheetTitle"] == "Share doc" and
-           share_flow["sheetUrl"] == "https://share.example/doc" and
-           "copied" in share_flow["fallbackToast"].lower(),
-           str(share_flow))
-    publication_share = page.evaluate("""(() => {
-      window.MDWebbook.publication.setIncludeMenu(true);
-      return window.MDWebbook.publication.build().indexOf('id="mi-share"') !== -1;
+    record("Share is retired and the app boots in full mode",
+           boot_view["hasShare"] is False and boot_view["mode"] == "full")
+    export_settings = page.evaluate("""(() => {
+      const W = window.MDHtml;
+      W.openMarkdown('---\\ntitle: FM Doc\\n---\\n\\n# FM Doc\\ntext');
+      const withFm = W.markdownExport().indexOf('---\\ntitle:') === 0;
+      W.exportSettings.setFrontmatter(false);
+      const withoutFm = W.markdownExport().indexOf('title:') === -1;
+      W.exportSettings.setFrontmatter(true);
+      return { withFm, withoutFm };
     })()""")
-    record("publication replica keeps the Share action", publication_share)
+    record("Include markdown frontmatter governs the Markdown-out bytes",
+           export_settings["withFm"] and export_settings["withoutFm"],
+           str(export_settings))
+    publish_mode = page.evaluate("""(() => {
+      const W = window.MDHtml;
+      W.openMarkdown('---\\nmode: publish\\n---\\n\\n# Publish Mode Doc');
+      return {
+        mode: document.documentElement.getAttribute('data-mode'),
+        editHidden: document.getElementById('mi-edit').hidden,
+        docPropsVisible: !document.getElementById('mi-meta').hidden,
+        importHidden: document.getElementById('file-import-group').hidden,
+        fullExportHidden: document.getElementById('mi-export').hidden,
+        formHidden: document.getElementById('meta-form').hidden,
+      };
+    })()""")
+    record("frontmatter mode:publish switches the whole surface",
+           publish_mode["mode"] == "publish" and publish_mode["editHidden"] and
+           publish_mode["docPropsVisible"] and publish_mode["importHidden"] and
+           publish_mode["fullExportHidden"] and publish_mode["formHidden"],
+           str(publish_mode))
+    page.evaluate("window.MDHtml.openMarkdown('# Back to full mode')")
 
     # ---- 1.9.5: animated dismissal, submenu direction, the collection
     # viewer, the favicon round trip and one contents inset. ----
@@ -595,44 +612,44 @@ with sync_playwright() as playwright:
 
     tiny_png = _png(1200, 800)
     page.evaluate(
-        "window.MDWebbook.openMarkdown('# Viewer\\n\\n![first](%s)\\n\\n"
+        "window.MDHtml.openMarkdown('# Viewer\\n\\n![first](%s)\\n\\n"
         "![second](%s)\\n\\n![third](%s)')" % (tiny_png, tiny_png, tiny_png))
     page.wait_for_timeout(140)
     page.locator("#content img").nth(1).click()
     page.wait_for_timeout(160)
     viewer_open = page.evaluate("""(() => ({
-      open: window.MDWebbook.lightbox.state().open,
-      index: window.MDWebbook.lightbox.state().index,
-      count: window.MDWebbook.lightbox.state().count,
+      open: window.MDHtml.lightbox.state().open,
+      index: window.MDHtml.lightbox.state().index,
+      count: window.MDHtml.lightbox.state().count,
       counter: document.getElementById('lightbox-counter').textContent,
       status: document.getElementById('lightbox-status').textContent,
     }))()""")
     page.keyboard.press("ArrowRight")
     viewer_next = page.evaluate("""(() => ({
-      index: window.MDWebbook.lightbox.state().index,
+      index: window.MDHtml.lightbox.state().index,
       counter: document.getElementById('lightbox-counter').textContent,
     }))()""")
     page.keyboard.press("Home")
-    viewer_home = page.evaluate("window.MDWebbook.lightbox.state().index")
+    viewer_home = page.evaluate("window.MDHtml.lightbox.state().index")
     # a single click at the image's centre hides the chrome (the stage is
     # the click surface; the image itself never takes pointer events);
     # H brings it back
     page.locator("#lightbox-stage").click(position={"x": 512, "y": 384})
     page.wait_for_timeout(320)
     chrome_hidden = page.evaluate("""(() => ({
-      state: window.MDWebbook.lightbox.state().chromeVisible,
+      state: window.MDHtml.lightbox.state().chromeVisible,
       cls: document.getElementById('lightbox-top').classList.contains('is-hidden'),
       inert: document.getElementById('lightbox-top').inert === true,
     }))()""")
     page.keyboard.press("h")
     page.wait_for_timeout(60)
-    chrome_shown = page.evaluate("window.MDWebbook.lightbox.state().chromeVisible")
+    chrome_shown = page.evaluate("window.MDHtml.lightbox.state().chromeVisible")
     page.keyboard.press("Escape")
     page.wait_for_timeout(120)
     # a video item: image syntax with a video destination is promoted to a
     # native player, joins the collection, and opens in the viewer
     page.evaluate(
-        "window.MDWebbook.openMarkdown('# Video\\n\\n![still](%s)\\n\\n"
+        "window.MDHtml.openMarkdown('# Video\\n\\n![still](%s)\\n\\n"
         "![demo clip](%s)\\n\\n![last](%s)')" %
         (tiny_png, "data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28ybXA0MQ==", tiny_png))
     page.wait_for_timeout(160)
@@ -642,9 +659,9 @@ with sync_playwright() as playwright:
     page.locator("#content video").click()
     page.wait_for_timeout(160)
     video_open = page.evaluate("""(() => ({
-      open: window.MDWebbook.lightbox.state().open,
-      index: window.MDWebbook.lightbox.state().index,
-      count: window.MDWebbook.lightbox.state().count,
+      open: window.MDHtml.lightbox.state().open,
+      index: window.MDHtml.lightbox.state().index,
+      count: window.MDHtml.lightbox.state().count,
       videoShown: !document.getElementById('lightbox-video').hidden,
       imageHidden: document.getElementById('lightbox-image').hidden === true,
       nativeHidden: document.getElementById('lightbox-native-size').hidden === true,
@@ -674,9 +691,9 @@ with sync_playwright() as playwright:
     favicon_file.write_bytes(bytes([
         0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13,
     ]))
-    page.evaluate("window.MDWebbook.openMarkdown('# Favicon probe\\n\\nbody')")
+    page.evaluate("window.MDHtml.openMarkdown('# Favicon probe\\n\\nbody')")
     page.wait_for_timeout(120)
-    page.evaluate("window.MDWebbook.metaDialog.open()")
+    page.evaluate("window.MDHtml.metaDialog.open()")
     page.wait_for_timeout(120)
     page.click("#meta-edit")
     page.set_input_files("#mf-favicon-file", str(favicon_file))
@@ -690,10 +707,10 @@ with sync_playwright() as playwright:
     page.wait_for_timeout(160)
     favicon_saved = page.evaluate("""(() => {
       const href = document.querySelector('link[rel="icon"]').getAttribute('href');
-      return { href: href.slice(0, 22), inExport: window.MDWebbook.publication.build()
+      return { href: href.slice(0, 22), inExport: window.MDHtml.publication.build()
         .indexOf('data:image/png;base64,') !== -1 };
     })()""")
-    page.evaluate("window.MDWebbook.metaDialog.open()")
+    page.evaluate("window.MDHtml.metaDialog.open()")
     page.wait_for_timeout(120)
     page.click("#meta-edit")
     page.click("#meta-favicon-remove")
@@ -701,9 +718,9 @@ with sync_playwright() as playwright:
     page.wait_for_timeout(160)
     favicon_removed = page.evaluate("""(() => ({
       href: document.querySelector('link[rel="icon"]').getAttribute('href').slice(0, 18),
-      gone: window.MDWebbook.publication.build().indexOf('data:image/png;base64,') === -1,
+      gone: window.MDHtml.publication.build().indexOf('data:image/png;base64,') === -1,
     }))()""")
-    page.evaluate("window.MDWebbook.metaDialog.close()")
+    page.evaluate("window.MDHtml.metaDialog.close()")
     record("favicon: select, live swap, export, remove, restore",
            favicon_picked["preview"] and favicon_picked["src"] == "data:image/png;base64," and
            favicon_picked["remove"] and
@@ -717,7 +734,7 @@ with sync_playwright() as playwright:
     for width, height, key in [(1280, 900, "desktop"), (390, 780, "phone")]:
         page.set_viewport_size({"width": width, "height": height})
         page.wait_for_timeout(120)
-        page.evaluate("window.MDWebbook.openMarkdown('# Inset\\n\\n## Sub\\n\\nbody')")
+        page.evaluate("window.MDHtml.openMarkdown('# Inset\\n\\n## Sub\\n\\nbody')")
         page.wait_for_timeout(100)
         page.evaluate("document.getElementById('btn-toc').click()")
         page.wait_for_timeout(120)
@@ -750,8 +767,8 @@ with sync_playwright() as playwright:
     page.wait_for_timeout(150)
     dragged_width = page.evaluate("document.getElementById('toc-sidebar').getBoundingClientRect().width")
     record("dragging the rail resizes the drawer", abs(dragged_width - 260) < 2, f"width={dragged_width:.0f}px")
-    stored_width = page.evaluate("(() => { try { return localStorage.getItem('mdwb:tocWidth'); } catch (e) { return null; } })()")
-    record("dragged width persists in the mdwb: store", stored_width == "260", f"stored={stored_width}")
+    stored_width = page.evaluate("(() => { try { return localStorage.getItem('mdwb:tocWidth'); } catch (e) { return 'x'; } })()")
+    record("dragged width stays session-only (storage untouched, 1.9.6)", stored_width is None, f"stored={stored_width}")
 
     # The upper ceiling is half the viewport (640px at 1280px wide).
     rail_box = page.locator("#toc-resize").bounding_box()
@@ -766,8 +783,8 @@ with sync_playwright() as playwright:
     page.wait_for_timeout(150)
     max_width = page.evaluate("document.getElementById('toc-sidebar').getBoundingClientRect().width")
     record("drawer width is draggable up to half the viewport", abs(max_width - 640) < 2, f"width={max_width:.0f}px")
-    stored_max = page.evaluate("(() => { try { return localStorage.getItem('mdwb:tocWidth'); } catch (e) { return null; } })()")
-    record("half-viewport ceiling persists in the mdwb: store", stored_max == "640", f"stored={stored_max}")
+    stored_max = page.evaluate("(() => { try { return localStorage.getItem('mdwb:tocWidth'); } catch (e) { return 'x'; } })()")
+    record("half-viewport ceiling also stays session-only", stored_max is None, f"stored={stored_max}")
     page.keyboard.press("Escape")
 
     # Tablet width: the sheet spans the viewport and the grip is gone,
@@ -815,7 +832,7 @@ with sync_playwright() as playwright:
     record("320px toolbar retains one layout and truncates title without overflow", compact)
     page.set_viewport_size({"width": 1280, "height": 900})
 
-    pub_on = page.evaluate("window.MDWebbook.publication.build()")
+    pub_on = page.evaluate("window.MDHtml.publication.build()")
     page2 = browser.new_page()
     page2_errors = []
     page2.on("pageerror", lambda error: page2_errors.append(str(error)))
@@ -827,23 +844,18 @@ with sync_playwright() as playwright:
     pub_on_checks = {
         "publication retains More and Search": page2.locator("#btn-more").count() == 1 and page2.locator("#btn-search").count() == 1,
         "publication retains File by default": page2.locator("#mi-file").count() == 1 and page2.locator("#mi-file").evaluate("el => !el.hidden"),
-        "publication Export section is exactly the five reader items": page2.evaluate("""(() => {
-          const menu = document.getElementById('doc-menu');
-          const label = [...menu.querySelectorAll('.section-label')]
-            .find((el) => el.textContent.trim() === 'Export');
-          const items = [];
-          let node = label && label.nextElementSibling;
-          while (node && !node.classList.contains('menu-separation-line')) {
-            if (node.classList.contains('menu-item')) items.push(node);
-            node = node.nextElementSibling;
-          }
+        "publication Export group is exactly the five reader items with spec labels": page2.evaluate("""(() => {
+          const group = document.getElementById('file-export-group');
+          const items = group ? [...group.querySelectorAll('.menu-item')] : [];
           return items.map((el) => el.id).join(',') ===
               'mi-copy-md,mi-copy-text,mi-download,mi-publish,mi-print' &&
             items.map((el) => el.querySelector('.menu-item-text').textContent.trim()).join('|') ===
-              'Copy Markdown|Copy rendered text|Download .md|Export publishable HTML|Print / save as PDF';
+              'Copy as markdown|Copy as rendered text|Raw markdown (.md)|Publish version (.md.html)|Print / save as PDF';
         })()"""),
-        "publication removes Edit and metadata": page2.locator("#mi-edit").count() == 0 and page2.locator("#mi-meta").count() == 0,
-        "publication removes authoring imports": page2.locator("#mi-open").count() == 0 and page2.locator("#mi-open-url").count() == 0,
+        "publication removes Edit and the metadata editor": page2.locator("#mi-edit").count() == 0 and page2.locator("#mi-meta-edit").count() == 0 and page2.locator("#meta-form").count() == 0,
+        "publication shows read-only Document properties": page2.locator("#mi-meta").count() == 1 and page2.evaluate("!document.getElementById('mi-meta').hidden") and page2.evaluate("document.getElementById('mi-meta').textContent.includes('Document properties')"),
+        "publication removes authoring imports and the import settings route": page2.locator("#mi-open").count() == 0 and page2.locator("#mi-open-url").count() == 0 and page2.locator("#mi-import-settings").count() == 0 and page2.locator("#import-settings").count() == 0,
+        "publication removes the full-version export": page2.locator("#mi-export").count() == 0,
         "publication retains View and Command": page2.locator("#mi-view").count() == 1 and page2.locator("#mi-palette").count() == 1,
         "publication retains File and View help labels with correct route hints": pub_on_help_map.get("File actions") == ["More", "›", "File"] and pub_on_help_map.get("View settings") == ["More", "›", "View"],
         "publication retains reader shortcut hints and removes import-only rows": pub_on_help_map.get("Command palette") == ["Ctrl", "K"] and pub_on_help_map.get("This shortcut map") == ["?"] and "Open a file" not in pub_on_help_labels and "Paste from clipboard" not in pub_on_help_labels,
@@ -853,8 +865,8 @@ with sync_playwright() as playwright:
     page2.close()
 
     # The per-document preference must suppress File only, not the whole More reader surface.
-    page.evaluate("window.MDWebbook.publication.setIncludeMenu(false)")
-    pub_off = page.evaluate("window.MDWebbook.publication.build()")
+    page.evaluate("window.MDHtml.exportSettings.setFileMenu(false)")
+    pub_off = page.evaluate("window.MDHtml.publication.build()")
     page3 = browser.new_page()
     page3_errors = []
     page3.on("pageerror", lambda error: page3_errors.append(str(error)))
@@ -863,7 +875,7 @@ with sync_playwright() as playwright:
     pub_off_help = page3.locator("#help-panel .help-row").evaluate_all("rows => rows.map(row => ({ label: row.firstElementChild?.textContent.trim() || '', keys: [...row.querySelectorAll('.keys .kbd')].map(key => key.textContent.trim()) }))")
     pub_off_help_map = {row["label"]: row["keys"] for row in pub_off_help}
     pub_off_checks = {
-        "File preference hides only File route": page3.locator("#mi-file").evaluate("el => el.hidden"),
+        "File preference removes the File route entirely (1.9.6)": page3.locator("#mi-file").count() == 0 and page3.locator("#doc-menu").count() == 0,
         "File preference preserves More and Search": page3.locator("#btn-more").count() == 1 and page3.locator("#btn-search").count() == 1,
         "File preference preserves View and Command": page3.locator("#mi-view").count() == 1 and page3.locator("#mi-palette").count() == 1,
         "File preference preserves Shortcuts": page3.locator("#mi-shortcuts-menu").count() == 1,
@@ -882,7 +894,7 @@ with sync_playwright() as playwright:
                  "\n\n" + "Filler paragraph.\n\n" * 12 +
                  "<table>\n<tr><td>no</td><td>header</td></tr>\n</table>\n" +
                  "\n\n" + "Tail paragraph.\n\n" * 12)
-    page.evaluate("window.MDWebbook.openMarkdown(%r)" % sticky_md)
+    page.evaluate("window.MDHtml.openMarkdown(%r)" % sticky_md)
     page.wait_for_timeout(150)
     page.evaluate("window.scrollTo(0, document.querySelector('.table-scroll').getBoundingClientRect().top + window.scrollY - 0 + 100)")
     page.wait_for_timeout(400)
@@ -926,7 +938,7 @@ with sync_playwright() as playwright:
     })()""")
     record("sticky mirror tracks horizontal panning", pan.get("present", True) and pan["delta"] < 0.6)
     # Auto-hide: the toolbar line collapses to the viewport top.
-    page.evaluate("window.MDWebbook.settings.set('autoHide', 'on')")
+    page.evaluate("window.MDHtml.settings.set('autoHide', 'on')")
     page.evaluate("document.activeElement && document.activeElement.blur()")
     page.evaluate("window.scrollBy(0, 400)")
     page.wait_for_timeout(500)
@@ -970,7 +982,7 @@ with sync_playwright() as playwright:
     # the app to its screen presentation; mirror that lifecycle.
     page.evaluate("window.dispatchEvent(new Event('afterprint'))")
     page.wait_for_timeout(100)
-    page.evaluate("window.MDWebbook.openMarkdown('# Fresh\\n\\nNo tables.')")
+    page.evaluate("window.MDHtml.openMarkdown('# Fresh\\n\\nNo tables.')")
     page.wait_for_timeout(200)
     replaced = page.evaluate("!document.querySelector('.table-sticky')")
     record("sticky mirror leaves when the table passes and never pins a headerless table",
@@ -978,23 +990,27 @@ with sync_playwright() as playwright:
     record("print clears the mirror and replacement removes it", printed and replaced)
 
     # Later sections expect the default reading settings.
-    page.evaluate("window.MDWebbook.settings.set('autoHide', 'off')")
+    page.evaluate("window.MDHtml.settings.set('autoHide', 'off')")
     page.evaluate("window.scrollTo(0, 0)")
     page.wait_for_timeout(300)
 
     # Minified build (1.9.4): no token leftovers, no raw <!-- anywhere
     # (the containment contract), and a compact artifact.
-    artifact_text = (ROOT / "dist" / "markdown_webbook.html").read_text(encoding="utf-8")
+    artifact_text = (ROOT / "dist" / "new.app.md.html").read_text(encoding="utf-8")
+    # 1.9.6: the configuration model (core/config.js), the session store
+    # and the settings menus grew the artifact past the old 400 KB guard;
+    # the ceiling tracks the compact build, not a fixed product size.
     record("minified artifact is token-free, comment-free and compact",
            "__WB_INLINE" not in artifact_text and
            "<!--" not in artifact_text and
-           len(artifact_text) < 400000)
+           len(artifact_text) < 420000,
+           f"size={len(artifact_text)}")
 
     # ---- Export embeds document properties; the print PDF carries the title ----
-    page.evaluate("window.MDWebbook.openMarkdown('# Export metadata\\n\\nBody text.')")
+    page.evaluate("window.MDHtml.openMarkdown('# Export metadata\\n\\nBody text.')")
     page.wait_for_timeout(120)
     page.evaluate("""(() => {
-      window.MDWebbook.metaDialog.open();
+      window.MDHtml.metaDialog.open();
       document.getElementById('meta-edit').click();
       const set = (id, v) => { const el = document.getElementById(id); el.value = v; };
       set('mf-title', 'Export metadata');
@@ -1003,8 +1019,8 @@ with sync_playwright() as playwright:
       set('mf-date', '2026-12-16');
       set('mf-modified', '2026-12-17');
       set('mf-canonical', 'https://example.com/export-metadata');
-      window.MDWebbook.metaDialog.save();
-      window.MDWebbook.metaDialog.close();
+      window.MDHtml.metaDialog.save();
+      window.MDHtml.metaDialog.close();
     })()""")
     page.wait_for_timeout(120)
     page.click("#btn-more")
@@ -1028,10 +1044,10 @@ with sync_playwright() as playwright:
            f"file={download.suggested_filename}")
 
     # Re-importing the exported file restores the same properties.
-    page.evaluate("window.MDWebbook.openMarkdown(%s)" % json.dumps(exported))
+    page.evaluate("window.MDHtml.openMarkdown(%s)" % json.dumps(exported))
     page.wait_for_timeout(120)
     roundtrip = page.evaluate("""(() => {
-      window.MDWebbook.metaDialog.open();
+      window.MDHtml.metaDialog.open();
       const read = (id) => document.getElementById(id).textContent.trim();
       const out = {
         title: document.title,
@@ -1041,7 +1057,7 @@ with sync_playwright() as playwright:
         modified: read('meta-read-modified'),
         canonical: read('meta-read-canonical'),
       };
-      window.MDWebbook.metaDialog.close();
+      window.MDHtml.metaDialog.close();
       return out;
     })()""")
     record("re-importing the exported file restores the same properties",
@@ -1053,7 +1069,7 @@ with sync_playwright() as playwright:
            str(roundtrip))
 
     # A document without metadata downloads with its original bytes.
-    page.evaluate("window.MDWebbook.openMarkdown('# Plain\\n\\ntext')")
+    page.evaluate("window.MDHtml.openMarkdown('# Plain\\n\\ntext')")
     page.wait_for_timeout(120)
     page.click("#btn-more")
     page.click("#mi-file")
@@ -1064,7 +1080,7 @@ with sync_playwright() as playwright:
 
     # Print / save as PDF: no contents page is rendered, and the PDF
     # Title metadata carries the effective document title.
-    page.evaluate("window.MDWebbook.openMarkdown('# Print title\\n\\ntext')")
+    page.evaluate("window.MDHtml.openMarkdown('# Print title\\n\\ntext')")
     page.wait_for_timeout(120)
     print_title = page.evaluate("document.title")
     page.evaluate("document.documentElement.setAttribute('data-printing', 'true')")

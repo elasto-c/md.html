@@ -10,7 +10,7 @@ import os
 from playwright.sync_api import sync_playwright
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FILE = "file://" + os.path.join(HERE, os.pardir, "dist", "markdown_webbook.html")
+FILE = "file://" + os.path.join(HERE, os.pardir, "dist", "new.app.md.html")
 fails = []
 notes = []
 
@@ -45,11 +45,11 @@ with sync_playwright() as p:
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(FILE)
     page.wait_for_timeout(400)
-    page.evaluate("md => window.MDWebbook.openMarkdown(md)", MD)
+    page.evaluate("md => window.MDHtml.openMarkdown(md)", MD)
     page.wait_for_timeout(300)
 
     # ---- 0. Version ---------------------------------------------------------
-    ver = page.evaluate("window.MDWebbook.version")
+    ver = page.evaluate("window.MDHtml.version")
     check("app.version-173", ver == "1.7.3", str(ver))
 
     # ---- 1. Shadow gating: only pannable tables carry shadows ---------------
@@ -148,7 +148,7 @@ with sync_playwright() as p:
     # ---- 4. Shared .modal-x close buttons -----------------------------------
     closes = page.evaluate(
         """() => {
-        window.MDWebbook.metaDialog.open();
+        window.MDHtml.metaDialog.open();
         const probe = (el) => {
             const cs = getComputedStyle(el);
             const svg = getComputedStyle(el.querySelector('svg'));
@@ -172,10 +172,10 @@ with sync_playwright() as p:
           closes["m"]["sw"] == "16px" and closes["m"]["sh"] == "16px",
           f'{closes["m"]["w"]}x{closes["m"]["h"]} svg {closes["m"]["sw"]}')
     page.screenshot(path=os.path.join(HERE, "smoke_v173_meta.png"))
-    page.evaluate("window.MDWebbook.metaDialog.close()")
+    page.evaluate("window.MDHtml.metaDialog.close()")
 
     # ---- 5. Panel isolation + coherent header voice -------------------------
-    page.evaluate("window.MDWebbook.metaDialog.open()")
+    page.evaluate("window.MDHtml.metaDialog.open()")
     page.wait_for_timeout(200)
     meta_p = page.evaluate(
         """() => {
@@ -189,10 +189,10 @@ with sync_playwright() as p:
         };
     }"""
     )
-    page.evaluate("window.MDWebbook.metaDialog.close()")
+    page.evaluate("window.MDHtml.metaDialog.close()")
     page.evaluate(
-        "window.MDWebbook.help && window.MDWebbook.help.open && "
-        "window.MDWebbook.help.open()")
+        "window.MDHtml.help && window.MDHtml.help.open && "
+        "window.MDHtml.help.open()")
     page.wait_for_timeout(250)
     if page.evaluate("document.getElementById('help-panel').hidden"):
         page.keyboard.press("?")
@@ -228,7 +228,7 @@ with sync_playwright() as p:
     # ---- 6. Meta v1.7.2 regressions -----------------------------------------
     meta = page.evaluate(
         """() => {
-        window.MDWebbook.metaDialog.open();
+        window.MDHtml.metaDialog.open();
         const form = document.getElementById('meta-form');
         const pin = document.querySelector('.meta-pin');
         const edit = document.getElementById('mf-desc');
@@ -252,7 +252,7 @@ with sync_playwright() as p:
     check("meta.edit-margin-10", meta["editM"] == "10px 10px", meta["editM"])
     check("meta.start-row-108", meta["rowH"] == 108,
           f'rowStart={meta["rowH"]} (88 + 2x10)')
-    page.evaluate("window.MDWebbook.metaDialog.close()")
+    page.evaluate("window.MDHtml.metaDialog.close()")
 
     # ---- 7. 720px find bar ---------------------------------------------------
     page.set_viewport_size({"width": 375, "height": 700})

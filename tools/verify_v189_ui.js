@@ -25,7 +25,7 @@ const path = require("path");
 })();
 
 const { JSDOM, VirtualConsole } = require("jsdom");
-const html = fs.readFileSync(path.join(__dirname, "..", "dist", "markdown_webbook.html"), "utf8");
+const html = fs.readFileSync(path.join(__dirname, "..", "dist", "new.app.md.html"), "utf8");
 const vc = new VirtualConsole();
 const noise = [];
 vc.on("jsdomError", (error) => {
@@ -72,8 +72,8 @@ const mdResponse = (text) => ({
 
 (async () => {
   await wait(180);
-  const W = window.MDWebbook;
-  if (!W || W.version !== "1.9.5") {
+  const W = window.MDHtml;
+  if (!W || W.version !== "1.9.6") {
     console.error("FATAL: v1.9.4 application failed to boot", W && W.version, noise.slice(0, 4));
     process.exitCode = 1;
     return;
@@ -270,29 +270,32 @@ const mdResponse = (text) => ({
     transientError.duration === 5200 && transientError.timerActive && !transientError.dismissVisible &&
     !W.testing.toastState().timerActive);
 
-  // Exercise the actual App persistence-warning callsite, not only the helper.
-  W.testing.persistenceWarning();
+  // 1.9.6: persistence warnings are retired with browser storage. The
+  // surviving contract is the toast priority system itself — a persistent
+  // warning keeps its surface against routine confirmations, and opening a
+  // document never dismisses it.
+  W.testing.toast("Configuration warning that stays", true, {
+    persistent: true, assertive: true,
+  });
   const appWarning = W.testing.toastState();
   const ordinaryToastBlocked = W.testing.toast("Opened a document", false) === false;
-  check("X5-PERSISTENCE-WARNING", "the application persistence warning is persistent and cannot be hidden by routine success", () =>
+  check("X5-PERSISTENCE-WARNING", "a persistent warning cannot be hidden by routine success", () =>
     appWarning.persistent && appWarning.dismissVisible && appWarning.role === "alert" && ordinaryToastBlocked);
   W.testing.toastDismiss();
 
-  // Saving a document resolves only a document-source warning. It must not
-  // clear an unrelated session-only preference warning.
-  W.testing.toast("Couldn't save on this device — a refresh may lose this document", true, {
+  W.testing.toast("Configuration warning that stays", true, {
     persistent: true, assertive: true,
   });
-  W.testing.persistenceWarning();
   const preferenceWarning = W.testing.toastState();
-  W.openMarkdown("# Durable document after preference warning\n\nThe session setting is still not saved.");
+  W.openMarkdown("# Document opened under a warning\nThe warning must survive.");
   const preferenceWarningRetained = W.testing.toastState();
-  const durableCurrent = JSON.parse(window.localStorage.getItem("mdwb:current") || "null");
-  check("X5-PREFERENCE-WARNING-SURVIVES-DOCUMENT-SAVE", "a successful document save does not dismiss an unrelated preference warning", () =>
-    preferenceWarning.message === "Applied for this session, but couldn't save on this device" &&
+  const currentDoc = W.imports.current();
+  check("X5-PREFERENCE-WARNING-SURVIVES-DOCUMENT-SAVE", "opening a document does not dismiss an active warning (and stores nothing)", () =>
+    preferenceWarning.message === "Configuration warning that stays" &&
     preferenceWarning.persistent && preferenceWarningRetained.persistent &&
     preferenceWarningRetained.message === preferenceWarning.message &&
-    durableCurrent && durableCurrent.source.indexOf("# Durable document after preference warning") === 0);
+    currentDoc && currentDoc.source.indexOf("# Document opened under a warning") === 0 &&
+    window.localStorage.getItem("mdwb:current") === null);
   W.testing.toastDismiss();
 
   check("NO-UNCAUGHT-JSDOM-ERRORS", "the interaction checks produce no uncaught jsdom errors", () => noise.length === 0);

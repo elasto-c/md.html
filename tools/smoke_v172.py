@@ -7,7 +7,7 @@ import os
 from playwright.sync_api import sync_playwright
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FILE = "file://" + os.path.join(HERE, os.pardir, "markdown_webbook.html")
+FILE = "file://" + os.path.join(HERE, os.pardir, "new.app.md.html")
 fails = []
 notes = []
 
@@ -42,7 +42,7 @@ with sync_playwright() as p:
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(FILE)
     page.wait_for_timeout(400)
-    page.evaluate("md => window.MDWebbook.openMarkdown(md)", MD)
+    page.evaluate("md => window.MDHtml.openMarkdown(md)", MD)
     page.wait_for_timeout(300)
 
     # ---- 1. Meta panel adjustments ----------------------------------------
@@ -54,7 +54,7 @@ with sync_playwright() as p:
         const csP = getComputedStyle(probe);
         const expected = { l: csP.paddingLeft, b: csP.paddingBottom };
         probe.remove();
-        window.MDWebbook.metaDialog.open();
+        window.MDHtml.metaDialog.open();
         const form = document.getElementById('meta-form');
         const pin = document.querySelector('.meta-pin');
         const edit = document.getElementById('mf-desc');
@@ -83,7 +83,7 @@ with sync_playwright() as p:
     check("meta.start-row-108", meta["rowH"] == 108,
           f'rowStart={meta["rowH"]} (88 + 2x10)')
     page.screenshot(path=HERE + "smoke_v172_meta.png")
-    page.evaluate("window.MDWebbook.metaDialog.close()")
+    page.evaluate("window.MDHtml.metaDialog.close()")
 
     # ---- 2. Table behaviour ------------------------------------------------
     tab = page.evaluate(

@@ -9,7 +9,7 @@ import os
 from playwright.sync_api import sync_playwright
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FILE = "file://" + os.path.join(HERE, os.pardir, "dist", "markdown_webbook.html")
+FILE = "file://" + os.path.join(HERE, os.pardir, "dist", "new.app.md.html")
 fails = []
 notes = []
 errors = []
@@ -62,10 +62,10 @@ def main():
                 else None)
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(FILE)
-        page.wait_for_function("() => window.MDWebbook && window.MDWebbook.version")
+        page.wait_for_function("() => window.MDHtml && window.MDHtml.version")
 
         # ---- 1. Version -----------------------------------------------------
-        check("ver.1.8.1", page.evaluate("window.MDWebbook.version") == "1.8.1")
+        check("ver.1.8.1", page.evaluate("window.MDHtml.version") == "1.8.1")
 
         # ---- 2. Menu placements ---------------------------------------------
         page.click("#btn-docs")

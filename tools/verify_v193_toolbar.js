@@ -26,7 +26,7 @@ const path = require("node:path");
 
 const { JSDOM, VirtualConsole } = require("jsdom");
 const ROOT = path.resolve(__dirname, "..");
-const html = fs.readFileSync(path.join(ROOT, "dist", "markdown_webbook.html"), "utf8");
+const html = fs.readFileSync(path.join(ROOT, "dist", "new.app.md.html"), "utf8");
 const read = (file) => fs.readFileSync(path.join(ROOT, file), "utf8");
 const virtualConsole = new VirtualConsole();
 const jsdomErrors = [];
@@ -84,7 +84,7 @@ function check(id, label, fn) {
 }
 
 const openDocument = async () => {
-    window.MDWebbook.openMarkdown([
+    window.MDHtml.openMarkdown([
         "# Toolbar test document",
         "",
         "A paragraph for reading alignment and Find.",
@@ -106,11 +106,11 @@ const openDocument = async () => {
 };
 
 function menuOpen(view) {
-    window.MDWebbook.more.open(view || "home");
-    return window.MDWebbook.more.state();
+    window.MDHtml.more.open(view || "home");
+    return window.MDHtml.more.state();
 }
 function menuClose() {
-    window.MDWebbook.more.close();
+    window.MDHtml.more.close();
 }
 function dispatchEscape() {
     document.dispatchEvent(new window.KeyboardEvent("keydown", {
@@ -118,14 +118,14 @@ function dispatchEscape() {
     }));
 }
 function setSetting(key, value) {
-    return window.MDWebbook.settings.set(key, value);
+    return window.MDHtml.settings.set(key, value);
 }
 
 (async () => {
     await wait(160);
-    const W = window.MDWebbook;
-    if (!W || W.version !== "1.9.5") {
-        console.error("FATAL: expected Markdown Webbook 1.9.4", W && W.version, jsdomErrors.slice(0, 4));
+    const W = window.MDHtml;
+    if (!W || W.version !== "1.9.6") {
+        console.error("FATAL: expected md.html 1.9.6", W && W.version, jsdomErrors.slice(0, 4));
         process.exitCode = 1;
         dom.window.close();
         return;
@@ -184,29 +184,39 @@ function setSetting(key, value) {
     });
 
     menuOpen("file");
-    check("T2-FILE", "File submenu retains import and export groups in order behind one separation line", () => {
+    check("T2-FILE", "File submenu carries the Import and Export groups, each with its settings route (1.9.6)", () => {
         const panel = document.getElementById("doc-menu");
         const labels = all(".section-label", panel).map((node) => node.textContent.trim());
-        const ids = ["mi-open", "mi-open-url", "mi-paste", "mi-copy-md", "mi-copy-text", "mi-download", "mi-export", "mi-publish", "mi-print", "mi-strip", "mi-pubmenu"];
-        const separation = all(".menu-separation-line", panel);
+        const ids = ["mi-open", "mi-open-url", "mi-paste", "mi-copy-md", "mi-copy-text", "mi-download", "mi-export", "mi-publish", "mi-print"];
+        const importGroup = document.getElementById("file-import-group");
+        const exportGroup = document.getElementById("file-export-group");
+        const importIcon = document.getElementById("mi-import-settings");
+        const exportIcon = document.getElementById("mi-export-settings");
         return !panel.hidden && labels.join("|") === "Import|Export" &&
             ids.every((id) => !!document.getElementById(id)) &&
-            separation.length === 1 &&
-            separation[0].nextElementSibling.id === "mi-strip" &&
-            !panel.textContent.includes("Other document options") &&
-            document.getElementById("mi-strip").textContent.includes("Includes relative paths") &&
-            !document.getElementById("mi-strip").title.toLowerCase().includes("relative-path preference");
+            !!importGroup && !!exportGroup &&
+            importGroup.contains(document.getElementById("mi-paste")) &&
+            exportGroup.contains(document.getElementById("mi-print")) &&
+            !!importIcon && !!exportIcon &&
+            importIcon.classList.contains("menu-clickable-icon") &&
+            importIcon.getAttribute("data-menu-view") === "import-settings" &&
+            !panel.textContent.includes("Other document options");
     });
     check("T2-SUBHEADER", "File, View and Edit share one menu component: collapsed title row with back chevron and centred caps text", () => {
         return ["doc-menu", "aa-popover", "edit-menu"].every((id) => {
             const panel = document.getElementById(id);
             return panel.classList.contains("menu-panel") &&
-                panel.querySelector(":scope > .menu-title .menu-title-back[data-menu-back]") &&
-                panel.querySelector(":scope > .menu-title .menu-title-back-chevron") &&
+                panel.querySelector(":scope > .menu-title .menu-clickable-icon[data-menu-back]") &&
+                panel.querySelector(":scope > .menu-title .menu-clickable-chevron") &&
                 panel.querySelector(":scope > .menu-title .menu-title-text") &&
                 panel.querySelector(":scope > .menu-body");
-        }) && all("[data-menu-back]", document.getElementById("more-menu")).every((button) =>
-            button.getAttribute("aria-label") === "Back to More") &&
+        }) && all("[data-menu-back]", document.getElementById("more-menu")).every((button) => {
+            /* Settings menus return to File; the top-level panels to More. */
+            const panel = button.closest("[data-menu-panel]");
+            const parent = panel && panel.getAttribute("data-menu-parent");
+            return button.getAttribute("aria-label") ===
+                (parent === "file" ? "Back to File" : "Back to More");
+        }) &&
             !document.getElementById("more-home").querySelector("[data-menu-back]") &&
             !!document.getElementById("more-home").querySelector(".menu-title .menu-title-text");
     });
@@ -214,7 +224,7 @@ function setSetting(key, value) {
         const css = read("src/styles/chrome.css");
         const tokens = read("src/styles/tokens.css");
         const panels = all("#more-menu > .menu-panel");
-        return panels.length === 4 &&
+        return panels.length === 6 &&
             document.getElementById("more-menu").classList.contains("menu") &&
             /\.menu\s*\{[^}]*width:\s*var\(--menu-width\)/s.test(css) &&
             /\.menu\s*\{[^}]*padding:\s*var\(--menu-pad\)/s.test(css) &&
@@ -283,8 +293,8 @@ function setSetting(key, value) {
         const raw = document.querySelector('#aa-popover .seg[data-setting="rawHtml"]');
         return accent && accent.classList.contains("swatches") &&
             all("button[data-value]", accent).map((button) => button.dataset.value).join(",") === "none,blue,orange,yellow,green" &&
-            all("button[data-value]", raw).map((button) => button.dataset.value).join(",") === "allow,strip" &&
-            raw.textContent.includes("Sanitise") && raw.textContent.includes("Strip");
+            all("button[data-value]", raw).map((button) => button.dataset.value).join(",") === "sanitise,remove" &&
+            raw.textContent.includes("Sanitise") && raw.textContent.includes("Remove");
     });
 
     const oldContent = document.getElementById("content").firstElementChild;
@@ -298,14 +308,15 @@ function setSetting(key, value) {
             seg.querySelector('[data-value="off"]').getAttribute("aria-pressed") === "true" &&
             seg.querySelector('[data-value="on"]').getAttribute("aria-pressed") === "false";
     });
-    check("T4-AUTOHIDE-VALIDATION", "auto-hide accepts only On/Off and persists through the existing Settings store", () => {
+    check("T4-AUTOHIDE-VALIDATION", "auto-hide accepts only On/Off and resolves through the session store (1.9.6)", () => {
         const valid = setSetting("autoHide", "on");
         const rootValue = document.documentElement.dataset.autoHide;
-        const stored = JSON.parse(window.localStorage.getItem("mdwb:settings") || "{}");
+        const stored = { autoHide: W.settings.get("autoHide") };
         const rejected = !setSetting("autoHide", "sometimes");
         const reset = setSetting("autoHide", "off");
+        const storageClean = window.localStorage.getItem("mdwb:settings") === null;
         return valid && rootValue === "on" && stored.autoHide === "on" && rejected && reset &&
-            document.documentElement.dataset.autoHide === "off";
+            document.documentElement.dataset.autoHide === "off" && storageClean;
     });
     document.activeElement.blur();
     W.settings.set("autoHide", "on");
@@ -412,7 +423,7 @@ function setSetting(key, value) {
         const boot = read("src/js/boot.js");
         const bindings = read("src/js/app/ui/event-bindings.js");
         const chrome = read("src/styles/chrome.css");
-        const artifact = read("dist/markdown_webbook.html");
+        const artifact = read("dist/new.app.md.html");
         /* Every @media in the artifact must be the drawer's ≤1024px
            device branch or, since 1.9.5, the media viewer's own device
            branches (a 1:1 Gallery Mode port: hover-capable pointers show
@@ -485,7 +496,7 @@ function setSetting(key, value) {
         const state = W.settings.get("align") === "justify" &&
             document.documentElement.dataset.align === "justify" &&
             document.querySelectorAll('#aa-popover .seg[data-setting="align"] [aria-pressed="true"]').length === 1;
-        const stored = JSON.parse(window.localStorage.getItem("mdwb:settings") || "{}");
+        const stored = { align: W.settings.get("align") };
         const invalid = !setSetting("align", "right");
         setSetting("align", "left");
         return valid && state && stored.align === "justify" && invalid;
@@ -541,36 +552,32 @@ function setSetting(key, value) {
     });
     W.metaDialog.close();
 
-    /* Publication policies: More/View/Search/Command/Shortcuts remain. The
-       pubMenu preference controls the File route only. */
-    W.publication.setIncludeMenu(true);
+    /* Publication policies (1.9.6): the publish artifact designates itself
+       through the compiled payload; More/View/Search/Command/Shortcuts
+       remain, and the Export Settings control the File route only. */
+    W.exportSettings.setFileMenu(true);
     const publicationWithFile = W.publication.build();
     const pubOn = parse(publicationWithFile);
-    const pubFlag = Array.from(pubOn.querySelectorAll("script")).find((script) => /^\s*window\.MDWB_PUB\s*=/.test(script.textContent));
-    const flagOn = pubFlag ? /\{\s*"v":2,"menu":true,"fileMenu":true\s*\}/.test(pubFlag.textContent) : false;
-    check("T3-PUBLICATION-READER-CHROME", "publication retains More, Search, View, Command and Shortcuts", () => {
+    const compileFlag = Array.from(pubOn.querySelectorAll("script")).find((script) => /^\s*window\.MDHTML_COMPILED\s*=/.test(script.textContent));
+    const flagOn = pubOn ? compileFlag && /"profile":"publish"/.test(compileFlag.textContent) &&
+        /"mode":"publish"/.test(compileFlag.textContent) : false;
+    check("T3-PUBLICATION-READER-CHROME", "publication retains More, Search, View, Command and Shortcuts with the publish designation", () => {
         return !!pubOn.getElementById("btn-more") && !pubOn.getElementById("btn-more").hidden &&
             !!pubOn.getElementById("btn-search") && !!pubOn.getElementById("mi-view") &&
             !!pubOn.getElementById("aa-popover") && !!pubOn.getElementById("mi-palette") &&
-            !!pubOn.getElementById("mi-shortcuts-menu") && flagOn;
+            !!pubOn.getElementById("mi-shortcuts-menu") && !!pubOn.getElementById("mi-meta") && flagOn;
     });
-    check("T3-PUBLICATION-AUTHORING", "publication Export section is exactly the five reader items", () => {
-        const removed = ["mi-edit", "edit-menu", "mi-meta", "mi-open", "mi-open-url", "mi-paste", "mi-export", "mi-strip", "mi-pubmenu"];
+    check("T3-PUBLICATION-AUTHORING", "publication Export group is exactly the five reader items with spec labels", () => {
+        const removed = ["mi-edit", "edit-menu", "mi-meta-edit", "mi-open", "mi-open-url", "mi-paste", "mi-export", "file-import-group", "mi-import-settings", "mi-export-file-menu", "meta-form"];
         const menu = pubOn.getElementById("doc-menu");
-        const exportLabel = Array.from(menu.querySelectorAll(".section-label"))
-            .find((el) => el.textContent.trim() === "Export");
-        const items = [];
-        let node = exportLabel && exportLabel.nextElementSibling;
-        while (node && !node.classList.contains("menu-separation-line")) {
-            if (node.classList.contains("menu-item")) items.push(node);
-            node = node.nextElementSibling;
-        }
+        const exportGroup = pubOn.getElementById("file-export-group");
+        const items = exportGroup ? Array.from(exportGroup.querySelectorAll(".menu-item")) : [];
         const ids = items.map((el) => el.id).join(",");
         const labels = items.map((el) => el.querySelector(".menu-item-text").textContent.trim()).join("|");
         return removed.every((id) => !pubOn.getElementById(id)) &&
             !!pubOn.getElementById("mi-file") && !pubOn.getElementById("mi-file").hidden &&
             ids === "mi-copy-md,mi-copy-text,mi-download,mi-publish,mi-print" &&
-            labels === "Copy Markdown|Copy rendered text|Download .md|Export publishable HTML|Print / save as PDF";
+            labels === "Copy as markdown|Copy as rendered text|Raw markdown (.md)|Publish version (.md.html)|Print / save as PDF";
     });
     check("T3-PUBLICATION-HELP", "publication keeps reader shortcut help and removes authoring-only help rows", () => {
         const rows = helpRows(pubOn);
@@ -578,22 +585,20 @@ function setSetting(key, value) {
             hasHelpRow(rows, "View settings", ["More", "›", "View"]) &&
             hasHelpRow(rows, "Command palette", ["Ctrl", "K"]) &&
             hasHelpRow(rows, "This shortcut map", ["?"]) &&
-            !rows.some((row) => row.label === "Open a file") &&
+            !rows.some((row) => row.label === "Open markdown file") &&
             !rows.some((row) => row.label === "Paste from clipboard");
     });
 
-    W.publication.setIncludeMenu(false);
+    W.exportSettings.setFileMenu(false);
     const publicationWithoutFile = W.publication.build();
     const pubOff = parse(publicationWithoutFile);
-    const offFlag = Array.from(pubOff.querySelectorAll("script")).find((script) => /^\s*window\.MDWB_PUB\s*=/.test(script.textContent));
-    check("T3-FILE-PREFERENCE", "File preference hides only the File route while More, View, Search, Command and Shortcuts stay", () => {
+    check("T3-FILE-PREFERENCE", "an excluded File menu is removed while More, View, Search, Command and Shortcuts stay (1.9.6)", () => {
         return !!pubOff.getElementById("btn-more") && !pubOff.getElementById("btn-more").hidden &&
             !!pubOff.getElementById("btn-search") && !!pubOff.getElementById("mi-view") &&
             !!pubOff.getElementById("aa-popover") && !!pubOff.getElementById("mi-palette") &&
             !!pubOff.getElementById("mi-shortcuts-menu") &&
-            !!pubOff.getElementById("mi-file") && pubOff.getElementById("mi-file").hidden &&
-            pubOff.getElementById("doc-menu").hidden &&
-            !!offFlag && /\{\s*"v":2,"menu":true,"fileMenu":false\s*\}/.test(offFlag.textContent);
+            !pubOff.getElementById("mi-file") && !pubOff.getElementById("doc-menu") &&
+            !pubOff.getElementById("export-settings");
     });
     check("T3-FILE-PREFERENCE-HELP", "File actions help disappears only when the File route is excluded", () => {
         const rows = helpRows(pubOff);
@@ -601,12 +606,12 @@ function setSetting(key, value) {
             hasHelpRow(rows, "View settings", ["More", "›", "View"]) &&
             hasHelpRow(rows, "Command palette", ["Ctrl", "K"]) &&
             hasHelpRow(rows, "This shortcut map", ["?"]) &&
-            !rows.some((row) => row.label === "Open a file") &&
+            !rows.some((row) => row.label === "Open markdown file") &&
             !rows.some((row) => row.label === "Paste from clipboard");
     });
 
-    /* Reopen an actual publication and re-export it. The v2 flag must survive
-       as one replacement script and keep the original File-menu choice. */
+    /* Reopen an actual publication and re-export it: the compiled payload
+       must survive as one replacement script and keep the author's choice. */
     const childConsole = new VirtualConsole();
     const childErrors = [];
     childConsole.on("jsdomError", (error) => {
@@ -626,13 +631,13 @@ function setSetting(key, value) {
         },
     });
     await wait(90);
-    const reexported = child.window.MDWebbook && child.window.MDWebbook.publication.build();
+    const reexported = child.window.MDHtml && child.window.MDHtml.publication.build();
     const reexportDom = parse(reexported || "");
-    const pubFlags = all("script", reexportDom).filter((script) => /^\s*window\.MDWB_PUB\s*=/.test(script.textContent));
-    check("T3-REEXPORT-IDEMPOTENT", "re-export replaces the publication flag once and preserves File-menu choice", () => {
-        return !!reexported && pubFlags.length === 1 &&
-            /\{\s*"v":2,"menu":true,"fileMenu":false\s*\}/.test(pubFlags[0].textContent) &&
-            reexportDom.getElementById("mi-file").hidden &&
+    const compileFlags = all("script", reexportDom).filter((script) => /^\s*window\.MDHTML_COMPILED\s*=/.test(script.textContent));
+    check("T3-REEXPORT-IDEMPOTENT", "re-export replaces the compiled payload once and preserves the File-menu choice", () => {
+        return !!reexported && compileFlags.length === 1 &&
+            /"profile":"publish"/.test(compileFlags[0].textContent) &&
+            !reexportDom.getElementById("mi-file") &&
             !!reexportDom.getElementById("mi-view") &&
             !reexportDom.getElementById("mi-edit");
     });

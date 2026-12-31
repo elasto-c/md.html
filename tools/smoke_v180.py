@@ -9,7 +9,7 @@ import time
 from playwright.sync_api import sync_playwright
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FILE = "file://" + os.path.join(HERE, os.pardir, "dist", "markdown_webbook.html")
+FILE = "file://" + os.path.join(HERE, os.pardir, "dist", "new.app.md.html")
 fails = []
 notes = []
 errors = []
@@ -40,10 +40,10 @@ def main():
         # NOTE: "Failed to load resource" lines are the browser's own network
         # log for the deliberately-404ing route below, not app errors.
         page.goto(FILE)
-        page.wait_for_function("() => window.MDWebbook && window.MDWebbook.version")
+        page.wait_for_function("() => window.MDHtml && window.MDHtml.version")
 
         # ---- 1. Version -----------------------------------------------------
-        check("ver.1.8.0", page.evaluate("window.MDWebbook.version") == "1.8.0")
+        check("ver.1.8.0", page.evaluate("window.MDHtml.version") == "1.8.0")
 
         # ---- 2. Menu placement ---------------------------------------------
         page.click("#btn-docs")

@@ -5,7 +5,7 @@ import os
 from playwright.sync_api import sync_playwright
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FILE = "file://" + os.path.join(HERE, os.pardir, "markdown_webbook.html")
+FILE = "file://" + os.path.join(HERE, os.pardir, "new.app.md.html")
 OUT = HERE + os.sep
 fails = []
 notes = []
@@ -35,7 +35,7 @@ with sync_playwright() as p:
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(FILE)
     page.wait_for_timeout(400)
-    page.evaluate("md => window.MDWebbook.openMarkdown(md)", MD)
+    page.evaluate("md => window.MDHtml.openMarkdown(md)", MD)
     page.wait_for_timeout(250)
 
     # ---- 1. Help panel: zero padding --------------------------------------
@@ -54,7 +54,7 @@ with sync_playwright() as p:
           help_res["pad"] == "0px 0px 0px 0px", help_res["pad"])
 
     # open it for a real screenshot (shortcut map via the app API)
-    page.evaluate("window.MDWebbook.help && window.MDWebbook.help.open && window.MDWebbook.help.open()")
+    page.evaluate("window.MDHtml.help && window.MDHtml.help.open && window.MDHtml.help.open()")
     page.wait_for_timeout(200)
     page.screenshot(path=OUT + "smoke_v171_help.png")
     page.keyboard.press("Escape")
@@ -62,7 +62,7 @@ with sync_playwright() as p:
     # ---- 2. Meta panel: 6px vertical margins ------------------------------
     meta = page.evaluate(
         """() => {
-        window.MDWebbook.metaDialog.open();
+        window.MDHtml.metaDialog.open();
         const label = document.querySelector('.meta-row-start label');
         const edit = document.getElementById('mf-desc');
         const csL = getComputedStyle(label);
@@ -115,7 +115,7 @@ with sync_playwright() as p:
     check("label.follows-theme-serif",
           fam_serif == fam["serif"], f'label={fam_serif[:48]}…')
     page.evaluate("document.documentElement.setAttribute('data-family', 'sans')")
-    page.evaluate("window.MDWebbook.metaDialog.close()")
+    page.evaluate("window.MDHtml.metaDialog.close()")
 
     # ---- 4. Console hygiene ------------------------------------------------
     check("console.clean", len(errors) == 0, "; ".join(errors[:3]))

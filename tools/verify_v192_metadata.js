@@ -25,7 +25,7 @@ const path = require("node:path");
 
 const { JSDOM, VirtualConsole } = require("jsdom");
 const html = fs.readFileSync(
-    path.join(__dirname, "..", "dist", "markdown_webbook.html"),
+    path.join(__dirname, "..", "dist", "new.app.md.html"),
     "utf8",
 );
 const virtualConsole = new VirtualConsole();
@@ -65,25 +65,25 @@ function check(id, label, fn) {
 const wait = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
 const parse = (source) => new window.DOMParser().parseFromString(source, "text/html");
 const open = async (markdown) => {
-    window.MDWebbook.openMarkdown(markdown);
+    window.MDHtml.openMarkdown(markdown);
     await wait(55);
     await Promise.resolve();
 };
-const openProperties = () => window.MDWebbook.metaDialog.open();
+const openProperties = () => window.MDHtml.metaDialog.open();
 const beginEdit = () => document.getElementById("meta-edit").click();
 const submit = () => document.getElementById("meta-form").dispatchEvent(
     new window.Event("submit", { bubbles: true, cancelable: true }),
 );
-const current = () => window.MDWebbook.imports.current();
-const docPrefKey = () => "mdwb:docpref:" + current().id;
-const storedMeta = () => window.MDWebbook.testing.docPrefGet("meta", {}) || {};
+const current = () => window.MDHtml.imports.current();
+const seedMeta = (meta) => window.MDHtml.testing.sessionSet("meta", meta);
+const storedMeta = () => window.MDHtml.testing.sessionGet("meta", {}) || {};
 const toastText = () => document.getElementById("toast-message").textContent;
 
 (async () => {
     await wait(180);
-    const W = window.MDWebbook;
-    if (!W || W.version !== "1.9.5") {
-        console.error("FATAL: expected Markdown Webbook 1.9.4", W && W.version, jsdomErrors.slice(0, 4));
+    const W = window.MDHtml;
+    if (!W || W.version !== "1.9.6") {
+        console.error("FATAL: expected md.html 1.9.6", W && W.version, jsdomErrors.slice(0, 4));
         process.exitCode = 1;
         dom.window.close();
         return;
@@ -231,9 +231,7 @@ const toastText = () => document.getElementById("toast-message").textContent;
 
     /* An older document preference has only the original three keys. It must
        load normally and continue to use frontmatter date as the missing-key fallback. */
-    window.localStorage.setItem(docPrefKey(), JSON.stringify({
-        meta: { title: "Legacy stored title", author: "Legacy scalar author", description: "Legacy description" },
-    }));
+    seedMeta({ title: "Legacy stored title", author: "Legacy scalar author", description: "Legacy description" });
     openProperties();
     check("M6-LEGACY", "pre-v1.9.2 three-field records load without migration or data loss", () => {
         const dateText = document.getElementById("meta-read-date").textContent;
@@ -274,9 +272,7 @@ const toastText = () => document.getElementById("toast-message").textContent;
     W.metaDialog.close();
 
     /* Explicit empties must win and must remove the shell's generic description. */
-    window.localStorage.setItem(docPrefKey(), JSON.stringify({
-        meta: { title: "", author: "", description: "", date: "", modified: "", canonical: "", image: "" },
-    }));
+    seedMeta({ title: "", author: "", description: "", date: "", modified: "", canonical: "", image: "" });
     openProperties();
     check("M6-EMPTY", "explicitly empty values stay empty while the readable title is Untitled", () => {
         const ok = document.getElementById("meta-read-title").textContent === "Untitled" &&
@@ -397,53 +393,52 @@ const toastText = () => document.getElementById("toast-message").textContent;
 
     /* Unsupported SVG data URLs in a manually edited preference are never
        promoted into social metadata. */
-    const currentPrefs = JSON.parse(window.localStorage.getItem(docPrefKey()));
-    currentPrefs.meta.image = "data:image/svg+xml;base64,PHN2Zy8+";
-    window.localStorage.setItem(docPrefKey(), JSON.stringify(currentPrefs));
+    const currentPrefs = storedMeta();
+    currentPrefs.image = "data:image/svg+xml;base64,PHN2Zy8+";
+    seedMeta(currentPrefs);
     publication = parse(W.publication.build());
     check("M3-RASTER-ONLY", "unsupported SVG data URLs are excluded from publication output", () => {
         return !publication.querySelector('meta[property="og:image"]') &&
             !publication.querySelector('meta[name="twitter:image"]');
     });
 
-    /* Simulate a full/unwritable localStorage and make sure Save uses the
-       existing session-only DocPref fallback, warning and Cancel rollback. */
-    const storagePrototype = window.Storage && window.Storage.prototype;
-    const descriptor = storagePrototype && Object.getOwnPropertyDescriptor(storagePrototype, "setItem");
+    /* 1.9.6: metadata saves are session-only and always succeed — there
+       is no storage-failure path any more. The surviving contract: Save
+       applies immediately in memory, Cancel discards the draft, and no
+       browser-storage write happens at any point. */
     let persistenceOk = false;
-    if (storagePrototype && descriptor && typeof descriptor.value === "function") {
-        try {
-            const previous = storedMeta();
+    {
+        const writes = [];
+        const storagePrototype = window.Storage && window.Storage.prototype;
+        const descriptor = storagePrototype && Object.getOwnPropertyDescriptor(storagePrototype, "setItem");
+        if (storagePrototype && descriptor && typeof descriptor.value === "function") {
             Object.defineProperty(storagePrototype, "setItem", {
-                configurable: true,
-                writable: true,
-                value: function (key, value) {
-                    if (String(key).indexOf("mdwb:docpref:") === 0)
-                        throw new window.DOMException("quota exceeded", "QuotaExceededError");
-                    return descriptor.value.call(this, key, value);
-                },
+                configurable: true, writable: true,
+                value: function (key, value) { writes.push(String(key)); return descriptor.value.call(this, key, value); },
             });
-            openProperties();
-            beginEdit();
-            document.getElementById("mf-title").value = "Session-only title";
-            submit();
-            const returnedToRead = W.metaDialog.state().open && W.metaDialog.state().mode === "read" &&
-                W.testing.toastState().visible &&
-                /couldn't save on this device/i.test(toastText()) &&
-                document.querySelector(".meta-feedback") === null;
-            const sessionApplied = storedMeta().title === "Session-only title";
-            const warned = /couldn't save on this device/i.test(toastText());
-            document.getElementById("meta-edit").click();
-            document.getElementById("meta-cancel").click();
-            const returnedAgain = W.metaDialog.state().open && W.metaDialog.state().mode === "read";
-            const rolledBack = storedMeta().title === previous.title;
-            W.metaDialog.close();
-            persistenceOk = returnedToRead && sessionApplied && warned && returnedAgain && rolledBack;
-        } finally {
-            Object.defineProperty(storagePrototype, "setItem", descriptor);
+            try {
+                const previous = storedMeta();
+                openProperties();
+                beginEdit();
+                document.getElementById("mf-title").value = "Session-only title";
+                submit();
+                const returnedToRead = W.metaDialog.state().open && W.metaDialog.state().mode === "read" &&
+                    /changes saved/i.test(toastText());
+                const sessionApplied = storedMeta().title === "Session-only title";
+                beginEdit();
+                document.getElementById("mf-title").value = "Discarded draft";
+                document.getElementById("meta-cancel").click();
+                const returnedAgain = W.metaDialog.state().open && W.metaDialog.state().mode === "read";
+                const cancelledOut = storedMeta().title === "Session-only title";
+                W.metaDialog.close();
+                persistenceOk = returnedToRead && sessionApplied && returnedAgain && cancelledOut &&
+                    writes.length === 0 && previous !== undefined;
+            } finally {
+                Object.defineProperty(storagePrototype, "setItem", descriptor);
+            }
         }
     }
-    check("M1-SESSION-FALLBACK", "failed persistence warns, remains session-applied, and Cancel restores the prior metadata", () => persistenceOk);
+    check("M1-SESSION-FALLBACK", "saves are session-only; Cancel discards the draft and nothing is written to storage", () => persistenceOk);
 
     window.Image = originalImage;
     if (jsdomErrors.length) {
