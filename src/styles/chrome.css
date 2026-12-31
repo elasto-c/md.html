@@ -725,10 +725,12 @@
                 line-height: 1.2;
                 text-align: center;
             }
-            /* Absolutely positioned so the title stays optically centred
-               in the full menu width; the icon column aligns with the
-               rows below. */
-            .menu-title-back {
+            /* 1.9.6: menu-clickable-icon — one 26x26 affordance shared by
+               the menu back chevron and the Import/Export adjust icons.
+               Absolutely positioned in the title row so the title stays
+               optically centred in the full menu width; the icon column
+               aligns with the rows below. */
+            .menu-clickable-icon {
                 position: absolute;
                 left: -6px;
                 top: 50%;
@@ -736,8 +738,8 @@
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
-                width: 28px;
-                height: 28px;
+                width: 26px;
+                height: 26px;
                 padding: 0;
                 border: 0;
                 border-radius: var(--radius-md);
@@ -746,11 +748,11 @@
                 cursor: pointer;
                 transition: color 0.15s ease, background-color 0.15s ease;
             }
-            .menu-title-back:hover {
+            .menu-clickable-icon:hover {
                 color: var(--text-color);
                 background: var(--btn-hover);
             }
-            .menu-title-back-chevron {
+            .menu-clickable-chevron {
                 width: 15px;
                 height: 15px;
                 flex-shrink: 0;
@@ -759,6 +761,11 @@
                 stroke-width: 2;
                 stroke-linecap: round;
                 stroke-linejoin: round;
+            }
+            .menu-clickable-glyph {
+                width: 15px;
+                height: 15px;
+                flex-shrink: 0;
             }
             .menu-body {
                 flex: 1 1 auto;
@@ -897,6 +904,29 @@
                 font-size: 0.72rem;
                 font-weight: 600;
                 letter-spacing: 0.02em;
+            }
+            /* 1.9.6: a File-menu group head is a row — the group label on
+               the left, the group's 26px adjust icon on the right. */
+            .menu-group-head {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                margin: 4px 2px 0 0;
+            }
+            .menu-group-head .section-label {
+                flex: 1 1 auto;
+            }
+            .menu-group-head .menu-clickable-icon {
+                position: static;
+                transform: none;
+                flex: 0 0 auto;
+            }
+            .menu-group {
+                display: block;
+            }
+            .menu-group[hidden] {
+                display: none;
             }
             .menu-separation-line {
                 border: none;

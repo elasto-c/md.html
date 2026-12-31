@@ -1,32 +1,25 @@
-/* Publishable HTML generation and authoring-control removal
- * Dependencies: documents/source.js, persistence/storage.js and DocPref.
+/* Publish version (.md.html) generation and authoring-surface removal
+ * Dependencies: documents/source.js, core/config.js and the metadata model.
  * This source fragment is assembled into the private application IIFE by build.js.
  */
 
-    /* =================== Publication renderer (1.9.3) =====================
-       Publishable HTML remains a 1:1 replica. The unified More toolbar,
-       Search, View, Command and Shortcuts are reader-facing and remain.
-       Edit/metadata and File import/authoring actions are removed. The
-       per-document publication preference governs only the File submenu.
-       The current document and effective metadata are embedded without
-       changing the original Markdown source.
+    /* =================== Publication renderer (1.9.6) ======================
+       The published artifact is a real web document built from state — not
+       a screenshot of the reader. Its compiled designation is the publish
+       profile: permanently restricted to publish mode, with the read-only
+       ethos of a published document — no application-supported way to edit
+       the Markdown source or its properties, import replacement content,
+       switch to full mode, or generate a Full version (.app.md.html)
+       artifact. Reader operations (view preferences, copying, exporting,
+       printing) remain and never alter the document.
+
+       The reader-facing surfaces (More → View, Command, Shortcuts, Search)
+       stay. The File menu, when the author includes it, is restricted to
+       the export operations; Document properties opens the read-only
+       popup without the editing form.
     */
 
     var Publication = {
-        /* Publication preference: keep the reader menu in the export?
-           Per-document (DocPref), default on. */
-        includeMenu: function (docId) {
-            /* A publication's initial File-menu choice is part of that
-               exported replica. Do not let a reader's local preference
-               rewrite it when the publication is re-exported. */
-            if (window.MDWB_PUB && typeof window.MDWB_PUB.fileMenu === "boolean")
-                return window.MDWB_PUB.fileMenu;
-            if (window.MDWB_PUB && typeof window.MDWB_PUB.menu === "boolean")
-                return window.MDWB_PUB.menu; /* v1 publication compatibility */
-            var v = DocPref.get(docId, "pubMenu", null);
-            return v == null ? true : !!v;
-        },
-
         esc: function (s) {
             return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
                 switch (c) {
@@ -39,28 +32,28 @@
             });
         },
 
-        /* Authoring items that never travel with a publication (removed
-           from the doc-menu, hidden from the Help map, listeners off).
-           mi-open-url is ALWAYS excluded — a publication must not gain a
-           network-fetching entry point. mi-paste is an import action and
-           mi-strip the import-media switch: both only make sense while
-           authoring, so neither travels (1.8.1). mi-export is the full
-           authoring reader — a publication only re-publishes itself
-           (1.9.3): its File menu's Export group is exactly Copy Markdown,
-           Copy rendered text, Download .md, Export publishable HTML and
-           Print / save as PDF. */
+        /* Elements that never travel with a published artifact. Each is
+           removed from the serialized DOM — not hidden — so the published
+           file carries no authoring control at all: no import entries, no
+           editing panels or dialogs, no full-version export, no import
+           settings, and the empty state's import actions. */
         EXCLUDED_MENU_IDS: [
-            "mi-open", "mi-open-url", "mi-paste", "mi-meta", "mi-edit",
-            "edit-menu", "mi-export", "mi-strip", "mi-pubmenu",
-        ],
-        EXCLUDED_HELP_ROWS: [
-            "Open a file",
-            "Paste from clipboard",
+            "mi-edit",
+            "edit-menu",
+            "mi-meta-edit",
+            "file-import-group",
+            "mi-import-settings",
+            "import-settings",
+            "mi-open",
+            "mi-open-url",
+            "mi-paste",
+            "mi-export",
+            "mi-export-file-menu",
+            "btn-open-empty",
+            "btn-paste-empty",
+            "btn-url-empty",
         ],
 
-        /* The document's own favicon (1.9.5): the replica's icon link
-           swaps its href. Without a document favicon the replica keeps the
-           shell's own icon, exactly as before. */
         setFavicon: function (root, href) {
             var link = root.querySelector('link[rel="icon"]');
             if (link && href) link.setAttribute("href", href);
@@ -139,78 +132,71 @@
             });
         },
 
-        /* The document payload replaces the sample embed. In files that
-           are themselves publications the sample block is already gone —
-           the previous payload script takes its place, so re-exporting
-           from a published copy stays self-consistent. The anchored
-           regexes can only match the tiny payload/flag scripts, never the
-           app script (whose source merely MENTIONS these assignments). */
-        swapEmbed: function (root, doc) {
+        /* The compiled payload replaces both the canonical build's
+           configuration script and its default-document slot: the
+           published artifact designates itself — publish profile,
+           permanently publish mode, authored document — and carries the
+           document source (frontmatter included or not per the Export
+           Settings) plus the exporter's view snapshot and the export
+           configuration the published copy starts from. */
+        swapEmbed: function (root, doc, payload) {
             var host = root.getElementById("markdown-source");
-            if (!host) {
-                var scripts = root.querySelectorAll("script");
-                for (var i = 0; i < scripts.length; i++) {
-                    if (/^\s*window\.MDWB_EMBED\s*=/.test(scripts[i].textContent)) {
-                        host = scripts[i];
-                        break;
-                    }
+            if (host && host.parentNode) host.parentNode.removeChild(host);
+            var stale = root.querySelectorAll("script");
+            for (var i = 0; i < stale.length; i++) {
+                if (/^\s*window\.MDHTML_COMPILED\s*=/.test(stale[i].textContent)) {
+                    host = stale[i];
+                    break;
                 }
             }
             var embed = root.createElement("script");
-            /* Same containment as the standalone export: every "<" becomes
+            /* Same containment as every export path: all "<" become
                "\u003c", so no payload byte can open a tag or a comment. */
             embed.textContent =
-                "window.MDWB_EMBED = " + Source.embedPayload(doc.source);
+                "window.MDHTML_COMPILED = " +
+                Source.embedPayload(payload) +
+                ";";
             if (host) host.parentNode.replaceChild(embed, host);
             else root.body.insertBefore(embed, root.body.firstChild);
         },
 
-        /* Remove authoring actions from the publication replica and prune
-           empty File groups. Reader actions retain their original IDs and
-           handlers; the File route itself is controlled separately. */
-        stripMenuItems: function (root) {
+        /* Remove the authoring surfaces from the published replica. */
+        stripPublishSurfaces: function (root) {
             Publication.EXCLUDED_MENU_IDS.forEach(function (id) {
                 var node = root.getElementById(id);
                 if (node && node.parentNode) node.parentNode.removeChild(node);
             });
-            var menu = root.getElementById("doc-menu");
-            if (!menu) return;
 
-            Array.prototype.forEach.call(menu.querySelectorAll(".section-label"), function (label) {
-                var hasAction = false;
-                var node = label.nextElementSibling;
-                while (node && !node.classList.contains("section-label") && !node.classList.contains("menu-separation-line")) {
-                    if (node.classList.contains("menu-item")) { hasAction = true; break; }
-                    node = node.nextElementSibling;
-                }
-                if (!hasAction && label.parentNode) label.parentNode.removeChild(label);
-            });
-
-            var changed = true;
-            while (changed) {
-                changed = false;
-                Array.prototype.forEach.call(menu.querySelectorAll("hr.menu-separation-line"), function (hr) {
-                    var previous = hr.previousElementSibling;
-                    var next = hr.nextElementSibling;
-                    if (!previous || !next || previous.matches(".menu-separation-line") || next.matches(".menu-separation-line")) {
-                        if (hr.parentNode) hr.parentNode.removeChild(hr);
-                        changed = true;
-                    }
-                });
+            /* Document properties becomes a direct More item: the shell
+               ships it hidden for full mode; a published artifact shows
+               it and labels it. */
+            var metaItem = root.getElementById("mi-meta");
+            if (metaItem) {
+                metaItem.removeAttribute("hidden");
+                var label = metaItem.querySelector(".menu-item-text");
+                if (label) label.textContent = "Document properties";
             }
+
+            /* The properties dialog is read-only: its description, its
+               Edit button and the whole editing form are removed — without
+               their presence, exactly as the spec requires. The dialog's
+               aria-describedby reference goes with them. */
+            ["meta-description", "meta-edit", "meta-form"].forEach(function (id) {
+                var node = root.getElementById(id);
+                if (node && node.parentNode) node.parentNode.removeChild(node);
+            });
+            var panel = root.getElementById("meta-panel");
+            if (panel) panel.removeAttribute("aria-describedby");
         },
 
-        /* Import-only shortcut rows disappear, while the File and View
-           navigation hints remain available whenever their route exists. */
+        /* Authoring shortcut rows disappear; the File navigation hint
+           remains only while the File route exists. */
         stripHelpRows: function (root, withMenu) {
             var rows = root.querySelectorAll("#help-panel .help-row");
             Array.prototype.forEach.call(rows, function (row) {
-                var label = row.querySelector("span");
-                if (!label) return;
-                var text = label.textContent.trim();
-                if (Publication.EXCLUDED_HELP_ROWS.indexOf(text) !== -1 ||
-                    (!withMenu && text === "File actions")) {
-                    row.parentNode.removeChild(row);
+                if (row.getAttribute("data-authoring") === "true" ||
+                    (!withMenu && row.textContent.indexOf("File actions") !== -1)) {
+                    if (row.parentNode) row.parentNode.removeChild(row);
                 }
             });
         },
@@ -221,7 +207,7 @@
             for (var i = scripts.length - 1; i >= 0; i--) {
                 var s = scripts[i];
                 if (s.getAttribute("src")) continue;
-                if (/MDWebbook\s*=/.test(s.textContent)) return s;
+                if (/MDHtml\s*=/.test(s.textContent)) return s;
             }
             return null;
         },
@@ -243,15 +229,27 @@
             var faviconHref = Meta.isSafeFaviconDataUrl(metadata.favicon)
                 ? metadata.favicon
                 : "";
-            var withMenu = Publication.includeMenu(doc.id);
+            var includeFrontmatter = Config.resolveExportKey("frontmatter");
+            var withMenu = Config.resolveExportKey("fileMenu");
+
+            var split = Parser.splitFrontmatter(doc.source);
+            var payload = {
+                v: 1,
+                profile: "publish",
+                mode: "publish",
+                docRole: "authored",
+                source: includeFrontmatter ? doc.source : split.body,
+                view: Settings.getAll(),
+                export: { frontmatter: includeFrontmatter },
+            };
 
             var root = new DOMParser().parseFromString(
                 App.bootHTML,
                 "text/html",
             );
 
-            /* 1. The document rides inside the replica. */
-            Publication.swapEmbed(root, doc);
+            /* 1. The document rides inside the compiled payload. */
+            Publication.swapEmbed(root, doc, payload);
 
             /* 2. Head metadata. Use DOM text/attribute APIs for all values;
                no metadata is concatenated into executable markup. */
@@ -267,7 +265,7 @@
             Publication.setCanonical(root, canonical);
             Publication.setMeta(root, "date", published);
             Publication.setMeta(root, "last-modified", modified);
-            Publication.setMeta(root, "generator", "Markdown Webbook " + APP_VERSION);
+            Publication.setMeta(root, "generator", "md.html " + APP_VERSION);
 
             /* Open Graph article fields and Twitter/X card metadata are
                emitted only when their corresponding document values exist.
@@ -286,41 +284,30 @@
             Publication.setMeta(root, "twitter:description", desc);
             Publication.setMeta(root, "twitter:image", image);
 
-            /* 3. Authoring exceptions: menu items + shortcut rows, always. */
-            Publication.stripMenuItems(root);
+            /* 3. The published, read-only surfaces: authoring controls and
+               the editing form leave the artifact entirely. */
+            Publication.stripPublishSurfaces(root);
             Publication.stripHelpRows(root, withMenu);
 
-            /* 4. The unified More toolbar and View tools are always reader
-               controls. Only the File route follows the document preference;
-               its panel remains initially hidden like every submenu. */
+            /* 4. The File route follows the author's export setting. An
+               excluded File menu is removed from the artifact together
+               with its panels — the published surface never carries a
+               control it must not expose; an included one stays in its
+               initially hidden panel state. */
             var moreButton = root.getElementById("btn-more");
-            var fileRoute = root.getElementById("mi-file");
-            var filePanel = root.getElementById("doc-menu");
             if (moreButton) moreButton.hidden = false;
-            if (fileRoute) fileRoute.hidden = !withMenu;
-            if (filePanel) filePanel.hidden = true;
-
-            /* 5. The publication flag: authoring keyboard actions are
-               removed shortcuts when this is present at boot. A stale flag
-               from a previous publication pass is replaced, not stacked. */
-            var stale = root.querySelectorAll("script");
-            Array.prototype.forEach.call(stale, function (s) {
-                if (/^\s*window\.MDWB_PUB\s*=/.test(s.textContent))
-                    s.parentNode.removeChild(s);
-            });
-            var flag = root.createElement("script");
-            flag.textContent =
-                'window.MDWB_PUB = ' +
-                JSON.stringify({ v: 2, menu: true, fileMenu: !!withMenu }) +
-                ";";
-            var appScript = Publication.findAppScript(root);
-            if (appScript)
-                appScript.parentNode.insertBefore(flag, appScript);
-            else root.body.appendChild(flag);
+            if (!withMenu) {
+                ["mi-file", "doc-menu", "import-settings", "export-settings"].forEach(function (id) {
+                    var node = root.getElementById(id);
+                    if (node && node.parentNode) node.parentNode.removeChild(node);
+                });
+            } else {
+                var filePanel = root.getElementById("doc-menu");
+                if (filePanel) filePanel.hidden = true;
+            }
 
             return (
                 "<!doctype html>\n" + root.documentElement.outerHTML
             );
         },
     };
-

@@ -1,12 +1,13 @@
 /* Document metadata editor and effective metadata model
- * Dependencies: persistence/storage.js and the application UI at call time.
+ * Dependencies: core/session.js and the application UI at call time.
  * This source fragment is assembled into the private application IIFE by build.js.
  */
 
     /* ======================= Document properties (1.9.2) =====================
        One editor has two presentation states: a readable properties view and
-       an explicit editing form. Values are document-scoped through DocPref;
-       no field is written into the original Markdown source. The existing
+       an explicit editing form. Values are document-scoped through the
+       session store (1.9.6: browser persistence is retired); no field is
+       written into the original Markdown source. The existing
        title/author/description keys and exact-capture semantics are retained.
     */
 
@@ -54,6 +55,11 @@
                 closeButtons: [$("meta-close")],
                 onDismiss: function () { Meta.close(); },
             });
+            /* Published artifacts (1.9.6) remove the editing form, the
+               Edit button and the dialog description from the file itself:
+               the properties dialog there is read-only, and every editing
+               binding tolerates the absent nodes. */
+            Meta.readOnly = !Meta.form || !Meta.editButton;
             Meta.inputs = {
                 title: $("mf-title"),
                 author: $("mf-author"),
@@ -73,16 +79,21 @@
                 faviconRemove: $("meta-favicon-remove"),
             };
 
-            Meta.editButton.addEventListener("click", function () {
-                Meta.beginEdit();
-            });
-            $("meta-cancel").addEventListener("click", function () {
-                Meta.cancelEdit();
-            });
-            Meta.form.addEventListener("submit", function (e) {
-                e.preventDefault();
-                Meta.save();
-            });
+            if (Meta.editButton)
+                Meta.editButton.addEventListener("click", function () {
+                    Meta.beginEdit();
+                });
+            var cancelButton = $("meta-cancel");
+            if (cancelButton)
+                cancelButton.addEventListener("click", function () {
+                    Meta.cancelEdit();
+                });
+            if (Meta.form)
+                Meta.form.addEventListener("submit", function (e) {
+                    e.preventDefault();
+                    Meta.save();
+                });
+            if (Meta.readOnly) return;
             Meta.inputs.imageSelect.addEventListener("click", function () {
                 Meta.inputs.imageFile.click();
             });
@@ -127,7 +138,7 @@
         docMeta: function (docId) {
             var id = docId || (App.current && App.current.id);
             if (!id) return {};
-            var value = DocPref.get(id, "meta", null);
+            var value = Session.get(id, "meta", null);
             return value && typeof value === "object" && !Array.isArray(value)
                 ? value
                 : {};
@@ -312,6 +323,21 @@
         },
 
         fillInputs: function (values) {
+            /* Read-only artifacts (published files) carry no editing
+               form; only the draft snapshot is kept for the read view. */
+            if (Meta.readOnly) {
+                Meta.draft = {
+                    title: values.title,
+                    author: values.author,
+                    description: values.description,
+                    date: values.date,
+                    modified: values.modified,
+                    canonical: values.canonical,
+                    image: Meta.isSafeImageDataUrl(values.image) ? values.image : "",
+                    favicon: Meta.isSafeFaviconDataUrl(values.favicon) ? values.favicon : "",
+                };
+                return;
+            }
             var stored = Meta.docMeta(Meta.docId);
             var sourceMeta = App.current && App.current.meta ? App.current.meta : {};
             /* An explicitly cleared title remains an empty input; only the
@@ -379,10 +405,10 @@
         },
 
         setMode: function (mode) {
-            Meta.mode = mode === "edit" ? "edit" : "read";
-            Meta.readView.hidden = Meta.mode !== "read";
-            Meta.form.hidden = Meta.mode !== "edit";
-            Meta.editButton.hidden = Meta.mode !== "read";
+            Meta.mode = mode === "edit" && !Meta.readOnly ? "edit" : "read";
+            if (Meta.readView) Meta.readView.hidden = Meta.mode !== "read";
+            if (Meta.form) Meta.form.hidden = Meta.mode !== "edit";
+            if (Meta.editButton) Meta.editButton.hidden = Meta.mode !== "read";
         },
 
         sync: function () {
@@ -402,7 +428,7 @@
             Meta.docId = App.current.id;
             Meta.open = true;
             Meta.sync();
-            Meta.modal.show(Meta.editButton);
+            Meta.modal.show(Meta.readOnly ? null : Meta.editButton);
         },
 
         beginEdit: function () {
@@ -416,17 +442,6 @@
         cancelEdit: function () {
             if (!Meta.open || Meta.mode !== "edit") return;
             Meta.imageSelectionToken++;
-            if (Meta.hasSessionOnlySave && Meta.docId && App.current && App.current.id === Meta.docId) {
-                /* A failed DocPref write is visible through its session-only
-                   overlay. Leaving edit mode discards that unpersisted change
-                   and restores the snapshot from when the dialog was opened. */
-                var restored = DocPref.set(Meta.docId, "meta", Meta.originalMeta || {});
-                App.applyTitle(Meta.effectiveMeta().title);
-                App.syncShareItem();
-                App.applyFavicon();
-                if (!restored) App.notifyPersistenceFailure();
-            }
-            Meta.hasSessionOnlySave = false;
             Meta.renderReadView(Meta.effectiveMeta());
             Meta.fillInputs(Meta.effectiveMeta());
             Meta.setMode("read");
@@ -507,19 +522,9 @@
             Meta.FIELDS.forEach(function (key) {
                 out[key] = values[key];
             });
-            var saved = DocPref.set(Meta.docId, "meta", out);
+            Session.set(Meta.docId, "meta", out);
             App.applyTitle(Meta.effectiveMeta().title);
-            App.syncShareItem();
             App.applyFavicon();
-            if (!saved) {
-                Meta.hasSessionOnlySave = true;
-                Meta.renderReadView(Meta.effectiveMeta());
-                Meta.setMode("read");
-                App.notifyPersistenceFailure();
-                Meta.editButton.focus();
-                return false;
-            }
-
             Meta.originalMeta = Object.assign({}, out);
             Meta.base = Object.assign({}, values);
             Meta.hasSessionOnlySave = false;

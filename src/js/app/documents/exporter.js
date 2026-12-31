@@ -75,26 +75,43 @@
             );
         },
 
-        /* R14: the entire reader + current document as one standalone HTML
-           file. The pristine boot DOM was captured before any mutation; the
-           sample-embed script block is swapped for a JSON payload (all "<"
-           escaped) so the exported file can never be broken by its content. */
+        /* R14 / 1.9.6: the entire reader + current document as one Full
+           version (.app.md.html) artifact. The pristine boot DOM was
+           captured before any mutation; the compiled-configuration script
+           is swapped for the exported payload — app profile, authored
+           document role, the document source (frontmatter included or not
+           per the Export Settings) and the exporter's current view and
+           export snapshots, which become the new artifact's Compiled
+           layer — with every "<" escaped so the file can never be broken
+           by its content. The canonical default-document slot disappears:
+           an authored artifact carries its document inside the payload. */
         buildStandalone: function (doc) {
             if (!doc || !App.bootHTML) return null;
+            var includeFrontmatter = Config.resolveExportKey("frontmatter");
+            var split = Parser.splitFrontmatter(doc.source);
+            var payload = {
+                v: 1,
+                profile: "app",
+                docRole: "authored",
+                source: includeFrontmatter ? doc.source : split.body,
+                view: Settings.getAll(),
+                export: Config.resolveExport(),
+            };
             var embed =
-                "<script>window.MDWB_EMBED = " +
-                Source.embedPayload(doc.source) +
-                "<\/script>";
-            var re = /<script id="markdown-source" type="text\/markdown">[\s\S]*?<\/script>/i;
-            var html = re.test(App.bootHTML)
-                ? App.bootHTML.replace(re, function () {
-                      return embed;
-                  })
-                : App.bootHTML.replace(/<\/body>/i, function () {
-                      /* Function form: a string replacement would interpret
-                         $-patterns found in the user's document. */
-                      return embed + "</body>";
-                  });
+                "<script>window.MDHTML_COMPILED = " +
+                Source.embedPayload(payload) +
+                ";<\/script>";
+            var html = App.bootHTML;
+            /* Function form everywhere: a string replacement would
+               interpret $-patterns found in the user's document. */
+            html = html.replace(
+                /<script[^>]*>\s*window\.MDHTML_COMPILED\s*=[\s\S]*?<\/script>/i,
+                function () { return embed; },
+            );
+            html = html.replace(
+                /<script id="markdown-source" type="text\/markdown">[\s\S]*?<\/script>/i,
+                function () { return ""; },
+            );
             /* The document's own favicon travels with the export (1.9.5):
                the boot snapshot's icon link swaps its href for the
                document's data URL. The link markup is our own shell, so
@@ -127,17 +144,19 @@
             try {
                 Exporter.downloadBlob(
                     html,
-                    Exporter.fileStem() + ".html",
+                    Exporter.fileStem() + ".app.md.html",
                     "text/html;charset=utf-8",
                 );
-                UI.toast("Standalone HTML exported");
+                UI.toast("Full version (.app.md.html) exported");
             } catch (e) {
                 UI.toast("Export failed", true);
             }
         },
 
         /* Publication export: a real web document built from state by the
-           Publication renderer — not a screenshot of the reader. */
+           Publication renderer — not a screenshot of the reader. The
+           artifact is the Publish version (.md.html): publish profile,
+           permanently publish mode, restricted export-only menus. */
         exportPublication: function () {
             if (!App.current) return;
             var html = Publication.build(App.current);
@@ -148,10 +167,10 @@
             try {
                 Exporter.downloadBlob(
                     html,
-                    Exporter.fileStem() + ".publish.html",
+                    Exporter.fileStem() + ".md.html",
                     "text/html;charset=utf-8",
                 );
-                UI.toast("Publishable HTML exported");
+                UI.toast("Publish version (.md.html) exported");
             } catch (e) {
                 UI.toast("Export failed", true);
             }
@@ -190,7 +209,7 @@
         },
 
         downloadLabel: function () {
-            return "Download ." + Exporter.downloadExt();
+            return "Raw markdown (." + Exporter.downloadExt() + ")";
         },
 
         /* Document properties travel with the file (1.9.3): Download .md
@@ -255,12 +274,16 @@
            never rewritten. */
         markdownExport: function () {
             if (!App.current) return "";
-            /* When the source already carried a front-matter block it
-               is replaced by the effective block (its own values ride
-               along through the metadata fallbacks, and unmanaged keys
-               are carried over); without one, the metadata block is
-               simply prepended to the untouched source. */
             var split = Parser.splitFrontmatter(App.current.source);
+            /* "Include markdown frontmatter" (Export Settings, 1.9.6):
+               off — Markdown-bearing exports are the body only; metadata
+               already represented in rendered HTML is not affected. On —
+               when the source already carried a front-matter block it is
+               replaced by the effective block (its own values ride along
+               through the metadata fallbacks, and unmanaged keys are
+               carried over); without one, the metadata block is simply
+               prepended to the untouched source. */
+            if (!Config.resolveExportKey("frontmatter")) return split.body;
             var block = Exporter.frontmatter(split.raw, split.meta);
             return split.hasFrontmatter
                 ? block + split.body

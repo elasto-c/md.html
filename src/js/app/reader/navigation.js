@@ -9,6 +9,10 @@
         headings: [],
         activeId: null,
         _branchId: 0,
+        /* Session-only reading positions (1.9.6): keyed by document id,
+          in memory — browser persistence is retired. */
+        _scrollMemory: Object.create(null),
+        _sessionTocWidth: null,
 
         /* Interactive TOC labels stay on one line (CSS ellipsizes them);
            600 characters is a defensive ceiling so a pathological heading
@@ -18,8 +22,9 @@
 
         /* Desktop drawer resizing: the width lives in --toc-width on the
            root so CSS stays the single layout source; the user's dragged
-           width persists next to the other mdwb: records. The drawer can
-           span up to the viewport's centre — never further. */
+           width survives within the session in memory (persistence is
+           retired, 1.9.6). The drawer can span up to the viewport's
+           centre — never further. */
         TOC_WIDTH_MIN: 240,
         TOC_WIDTH_STEP: 16,
         TOC_WIDTH_STEP_LARGE: 64,
@@ -70,18 +75,16 @@
             return clamped;
         },
 
+        /* Session-only drawer width (1.9.6): persisted preferences are
+           retired, so the width survives navigation within the session
+           (in memory) and resets on reload. */
         persistTocWidth: function () {
-            try {
-                localStorage.setItem("mdwb:tocWidth", String(Nav.tocWidth));
-            } catch (e) {}
+            Nav._sessionTocWidth = Nav.tocWidth;
         },
 
         restoreTocWidth: function () {
-            var saved = null;
-            try {
-                saved = parseInt(localStorage.getItem("mdwb:tocWidth"), 10);
-            } catch (e) {}
-            if (Number.isFinite(saved)) Nav.applyTocWidth(saved);
+            if (typeof Nav._sessionTocWidth === "number")
+                Nav.applyTocWidth(Nav._sessionTocWidth);
         },
 
         bindTocResize: function () {
@@ -621,18 +624,12 @@
             }
         },
 
+        /* Session-only reading positions (1.9.6): scroll memory is an
+           in-memory map; a reload deliberately starts at the top. */
         readScroll: function (docId) {
             if (!docId) return 0;
-            try {
-                return (
-                    parseInt(
-                        sessionStorage.getItem(LS_PREFIX + "scroll:" + docId),
-                        10,
-                    ) || 0
-                );
-            } catch (e) {
-                return 0;
-            }
+            var saved = Nav._scrollMemory[docId];
+            return typeof saved === "number" && saved > 0 ? saved : 0;
         },
 
         saveScroll: function () {
@@ -640,23 +637,13 @@
             var now = Date.now();
             if (Nav._lastSave && now - Nav._lastSave < 400) return;
             Nav._lastSave = now;
-            try {
-                sessionStorage.setItem(
-                    LS_PREFIX + "scroll:" + App.current.id,
-                    String(window.scrollY || 0),
-                );
-            } catch (e) {}
+            Nav._scrollMemory[App.current.id] = window.scrollY || 0;
         },
 
         saveScrollNow: function () {
             Nav._lastSave = Date.now();
             if (!App.current) return;
-            try {
-                sessionStorage.setItem(
-                    LS_PREFIX + "scroll:" + App.current.id,
-                    String(window.scrollY || 0),
-                );
-            } catch (e) {}
+            Nav._scrollMemory[App.current.id] = window.scrollY || 0;
         },
     };
 

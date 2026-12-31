@@ -1,5 +1,5 @@
 /* Application lifecycle, document orchestration and import handling
- * Dependencies: the persistence, document, reader and UI modules.
+ * Dependencies: the config, session, document, reader and UI modules.
  * This source fragment is assembled into the private application IIFE by build.js.
  */
 
@@ -8,17 +8,15 @@
     var App = {
         state: "booting", /* booting | empty | loading | reading | error */
         current: null,
-        persistFailed: false,
         _operationSequence: 0,
         _lastCommittedOperationId: 0,
         _activeOperations: Object.create(null),
         _loadingOperationId: null,
-        _lastPersistenceWarningAt: 0,
-        /* Tracks only the persistent warning that describes the current
-           document source failing to save. A later successful document save
-           makes that warning obsolete; preference-write warnings remain
-           independent and must not be dismissed by this path. */
-        _documentPersistenceWarningMessage: null,
+        /* Print-once (1.9.6): a print request from the Boot API, the
+           compiled artifact or a document's frontmatter fires when a
+           document carrying it becomes ready — never again on later view
+           updates (in-place re-renders carry the "reloaded" origin). */
+        _autoPrinted: false,
         activePopover: null,
         menuView: "home",
         menuReturnFocus: null,
@@ -84,41 +82,19 @@
             return bytes;
         },
 
-        notifyPersistenceFailure: function (message) {
-            var now = Date.now();
-            var toast = $("toast");
-            var nextMessage = message || "Applied for this session, but couldn't save on this device";
-            var visibleMessage = $("toast-message");
-            /* Deduplicate the same warning while it is still visible, not
-               every persistence warning indiscriminately. A failed document
-               save and a failed preference write are distinct outcomes; the
-               latter must not be swallowed by the former. */
-            if (now - App._lastPersistenceWarningAt < 3500 && toast &&
-                toast.classList.contains("show") &&
-                toast.classList.contains("is-persistent") && visibleMessage &&
-                visibleMessage.textContent === nextMessage) return;
-            App._lastPersistenceWarningAt = now;
-            UI.toast(nextMessage, true, {
-                persistent: true,
-                assertive: true,
-            });
+        /* Non-blocking warnings (1.9.6): invalid values from any
+           configuration source are ignored with a warning and resolution
+           continues down the chain. The announcements ride the ordinary
+           toast surface; they never interrupt document loading. */
+        announceWarnings: function (prefix, list) {
+            if (!list || !list.length) return;
+            var message = list.slice(0, 3).join("; ");
+            if (list.length > 3) message += " +" + (list.length - 3) + " more";
+            UI.toast(prefix + message, true, { duration: 4200 });
         },
 
-        clearDocumentPersistenceWarning: function () {
-            var previous = App._documentPersistenceWarningMessage;
-            App._documentPersistenceWarningMessage = null;
-            if (!previous) return false;
-
-            var toast = $("toast");
-            var message = $("toast-message");
-            /* Do not clear an unrelated preference warning that may have
-               superseded the document warning in the single-toast surface. */
-            if (!toast || !toast.classList.contains("show") ||
-                !toast.classList.contains("is-persistent") || !message ||
-                message.textContent !== previous) return false;
-
-            UI.dismissToast();
-            return true;
+        announceBootWarnings: function () {
+            App.announceWarnings("Boot API: ", Config.bootWarnings());
         },
 
         /* True while the focus sits in an editable control — the global
@@ -145,7 +121,6 @@
                 footerSep: $("footer-sep"),
                 toolbar: $("app-toolbar"),
                 btnToc: $("btn-toc"),
-                shareItem: $("mi-share"),
                 btnOpenEmpty: $("btn-open-empty"),
                 btnPasteEmpty: $("btn-paste-empty"),
                 btnUrlEmpty: $("btn-url-empty"),
@@ -165,19 +140,26 @@
         boot: function () {
             try {
                 /* First thing, before any mutation: snapshot the pristine
-                   page — the standalone-HTML export is rebuilt from it. */
+                   page — the HTML exports are rebuilt from it. */
                 App.captureBootHTML();
                 App.cacheDom();
                 App.bindChrome();
                 Nav.bind();
+                /* Configuration first (1.9.6): the compiled artifact and
+                   the Web Boot API fragment settle the profile, the mode
+                   and every precedence chain before a document is chosen.
+                   Nothing is restored from browser storage — persistence
+                   is retired, so a reload starts exactly here. */
+                Config.init();
                 Settings.load();
                 Settings.applyAll();
+                App.applyMode();
                 App.setToolbarHidden(false);
                 App.resetToolbarScroll(window.scrollY || 0);
                 Settings.watchSystem();
                 watchCapabilityQueries();
                 App.syncSettingsUi();
-                App.syncStripUi();
+                App.syncImportExportUi();
                 Find.init();
                 Tables.init();
                 Palette.init();
@@ -185,22 +167,21 @@
                 Meta.init();
                 OpenUrl.init();
                 Lightbox.init();
-                App.purgeLegacyStrictPrefs();
                 MediaTools.init();
-                Source.loadLast();
 
-                var embedded = App.readEmbedded();
-                if (embedded) {
-                    App.loadDocument(embedded, "embedded", App.createImportContext("embedded"));
-                } else if (Source.last && Source.last.source) {
-                    /* Restored documents retain their own original filename. */
+                /* Document-source precedence (1.9.6): an incoming Boot API
+                   url overrides a compiled default document; an authored
+                   compiled document overrides the url; a GUI selection
+                   (any import during the session) beats both. */
+                var plan = Config.documentPlan();
+                App.announceBootWarnings();
+                if (plan.kind === "url") {
+                    App.bootFromUrl(plan.url);
+                } else if (plan.kind === "compiled") {
                     App.loadDocument(
-                        Source.last.source,
-                        "restored",
-                        App.createImportContext("restored", {
-                            name: Source.last.fileName || null,
-                            ext: Source.last.fileExt || null,
-                        }),
+                        plan.source,
+                        "embedded",
+                        App.createImportContext("embedded"),
                     );
                 } else {
                     App.showEmpty();
@@ -208,6 +189,52 @@
             } catch (err) {
                 App.showFatal(err);
             }
+        },
+
+        /* Boot-time document import (1.9.6): when the Boot API url wins
+           the document-source chain, the fetch runs through the same
+           bounded pipeline as the Open-from-url dialog — no dialog, no
+           busy state. A failed boot fetch falls back to the compiled
+           default document and ends in the empty state otherwise; the
+           failure is announced, never a blank page. */
+        bootFromUrl: function (url) {
+            var context = App.createImportContext("url", OpenUrl.fileMeta(url));
+            UI.showLoading();
+            OpenUrl.fetchRemote(url, context).then(function (text) {
+                MediaTools.prepare(text).then(function (prepared) {
+                    if (!App.operationCanCommit(context)) {
+                        App.finishImport(context);
+                        UI.hideLoading();
+                        return;
+                    }
+                    var heavy = prepared.length > HEAVY_DOC_CHARS;
+                    App.loadDocument(prepared, "url", context);
+                    if (!heavy) UI.hideLoading();
+                });
+            }, function (error) {
+                App.finishImport(context);
+                UI.hideLoading();
+                var message =
+                    error && error.name === "AbortError"
+                        ? "The boot import was cancelled"
+                        : error && error.message
+                          ? error.message
+                          : OpenUrl.UNREACHABLE;
+                UI.toast(message, true);
+                var compiled =
+                    Config.compiled.source && Config.compiled.source.trim()
+                        ? Config.compiled.source
+                        : "";
+                if (compiled) {
+                    App.loadDocument(
+                        compiled,
+                        "embedded",
+                        App.createImportContext("embedded"),
+                    );
+                } else {
+                    App.showEmpty();
+                }
+            });
         },
 
         captureBootHTML: function () {
@@ -218,36 +245,6 @@
             } catch (e) {
                 App.bootHTML = null;
             }
-        },
-
-        readEmbedded: function () {
-            /* R14 JSON embed (export path) — checked first. */
-            if (
-                window.MDWB_EMBED &&
-                typeof window.MDWB_EMBED.source === "string" &&
-                window.MDWB_EMBED.source.trim()
-            ) {
-                return window.MDWB_EMBED.source;
-            }
-            var src = $("markdown-source");
-            if (src) {
-                var t = (src.textContent || "").trim();
-                if (t) return t;
-            }
-            /* Legacy two-block embedding */
-            var contentEl = $("markdown-content");
-            if (contentEl) {
-                var c = (contentEl.textContent || "").trim();
-                if (c) {
-                    var titleEl = $("markdown-title");
-                    var title = titleEl
-                        ? (titleEl.textContent || "").trim()
-                        : "";
-                    if (title) c = "---\ntitle: " + title + "\n---\n\n" + c;
-                    return c;
-                }
-            }
-            return null;
         },
 
         /* -------------------- document lifecycle (R3, R4) ------------------ */
@@ -266,22 +263,6 @@
                 App.finishImport(ctx);
                 return false;
             }
-            if (
-                !App._skipConfirm &&
-                App.current &&
-                App.current.persisted === false &&
-                App.current.origin !== "embedded"
-            ) {
-                var proceed = window.confirm(
-                    "Replace the current document? It could not be saved on this device and will be lost.",
-                );
-                if (!proceed) {
-                    App.finishImport(ctx);
-                    return false;
-                }
-            }
-            App._skipConfirm = false;
-
             App.closePopovers();
             Palette.close();
             Find.invalidate();
@@ -321,9 +302,21 @@
                 /* Prepare everything off-DOM first. A parser/enhancer failure
                    must not partially replace the currently committed reader. */
                 var split = Parser.splitFrontmatter(source);
+                /* The document's frontmatter joins every configuration
+                   chain (1.9.6): mode, view parameters, export settings
+                   and print behaviour re-resolve with it, then the reader
+                   renders under the resolved raw-HTML policy — Sanitise
+                   permits supported author-supplied HTML after
+                   sanitisation, Remove strips it before rendering. */
+                var fm = Config.setDocument(split.meta);
+                Settings.resync(fm);
+                App.applyMode();
+                App.syncImportExportUi();
+                App.syncSettingsUi();
+                App.announceWarnings("Frontmatter: ", fm.warnings);
                 var docId = djb2(source);
-                var strictHtml = Settings.get("rawHtml");
-                var html = Parser.render(split.body, strictHtml);
+                var rawHtml = Settings.get("rawHtml");
+                var html = Parser.render(split.body, rawHtml);
                 if (!App.operationCanCommit(ctx)) {
                     App.finishImport(ctx);
                     return false;
@@ -338,8 +331,7 @@
                     id: docId,
                     origin: origin,
                     headings: headings,
-                    strictHtml: strictHtml,
-                    persisted: origin === "embedded",
+                    rawHtml: rawHtml,
                     fileName: ctx.sourceName || null,
                     fileExt: ctx.sourceExtension || null,
                 };
@@ -348,7 +340,6 @@
                     App.finishImport(ctx);
                     return false;
                 }
-                App.persistFailed = false;
                 App.dom.content.innerHTML = html;
                 App.current = doc;
                 App._lastCommittedOperationId = ctx.id;
@@ -361,25 +352,6 @@
                 Tables.settle(App.dom.content);
                 App.applyTaskStates(doc);
 
-                if (doc.origin !== "embedded") {
-                    doc.persisted = Source.saveDoc(doc);
-                    if (!doc.persisted) {
-                        App.persistFailed = true;
-                        /* Do not let the ordinary "Opened…" confirmation below
-                           overwrite this warning. A document that is only present
-                           in memory is not durably saved. */
-                        App._documentPersistenceWarningMessage =
-                            "Couldn't save on this device — a refresh may lose this document";
-                        App.notifyPersistenceFailure(App._documentPersistenceWarningMessage);
-                    } else {
-                        /* A successfully committed and persisted replacement
-                           resolves any earlier warning about losing the prior
-                           in-memory-only source. Leave unrelated preference
-                           persistence warnings untouched. */
-                        App.clearDocumentPersistenceWarning();
-                    }
-                }
-
                 if (App._loadingOperationId === ctx.id) {
                     App._loadingOperationId = null;
                     UI.hideLoading();
@@ -388,15 +360,11 @@
                 App.syncToolbar();
                 App.syncDownloadLabel();
 
-                /* A successful render is not the same as a durable save.
-                   Suppress success copy when local persistence failed; the
-                   warning above is the truthful outcome for this document. */
-                if (doc.persisted) {
-                    if (origin === "restored")
-                        UI.toast('Restored "' + Meta.effectiveMeta().title + '"');
-                    else if (origin === "imported" || origin === "pasted" || origin === "url")
-                        UI.toast('Opened "' + Meta.effectiveMeta().title + '"');
-                }
+                if (origin === "imported" || origin === "pasted" || origin === "url")
+                    UI.toast('Opened "' + Meta.effectiveMeta().title + '"');
+                /* The document is rendered and committed — a print request
+                   this document carries fires exactly once, now. */
+                App.maybeAutoPrint(ctx);
                 App.finishImport(ctx);
                 return true;
             } catch (err) {
@@ -450,40 +418,6 @@
             return meta;
         },
 
-        /* --- Share (1.9.4) ------------------------------------------------
-           The More menu grows a Share action — placed before Command —
-           exactly while the document carries a reasonably valid canonical
-           URL (Edit HTML metadata). It opens the OS share sheet via
-           navigator.share; where no sheet exists (or it fails) the link
-           still travels through the clipboard. The item is reader-facing
-           and therefore travels with both HTML exports. */
-
-        /* "Reasonably valid": an absolute http(s) URL the URL parser
-           accepts. Anything else (relative paths, other schemes, blank)
-           keeps the item out of the menu. */
-        shareUrl: function () {
-            var canonical = "";
-            try {
-                canonical = String(Meta.effectiveMeta().canonical || "").trim();
-            } catch (e) {
-                return "";
-            }
-            if (!canonical) return "";
-            try {
-                var parsed = new URL(canonical);
-                if (parsed.protocol !== "http:" && parsed.protocol !== "https:")
-                    return "";
-                return parsed.href;
-            } catch (e) {
-                return "";
-            }
-        },
-
-        syncShareItem: function () {
-            var item = App.dom.shareItem;
-            if (item) item.hidden = !App.shareUrl();
-        },
-
         /* Document favicon (1.9.5): one managed <link rel="icon"> in the
            live head swaps to the document's data URL and back to the app's
            own book icon when the document has none. The swap survives
@@ -508,37 +442,6 @@
                 link.setAttribute("href", next);
         },
 
-        shareDocument: function () {
-            var url = App.shareUrl();
-            if (!url) {
-                /* The item is hidden without a canonical URL; this is the
-                   guard for a race (metadata changed while the menu was
-                   open). */
-                App.syncShareItem();
-                UI.toast("Sharing needs a canonical URL in document metadata", true);
-                return;
-            }
-            if (navigator.share) {
-                navigator
-                    .share({ title: Meta.effectiveMeta().title, url: url })
-                    .catch(function (err) {
-                        /* Dismissing the sheet is a user choice, not a
-                       failure to share. */
-                        if (err && err.name === "AbortError") return;
-                        App.fallbackShare(url);
-                    });
-                return;
-            }
-            App.fallbackShare(url);
-        },
-
-        fallbackShare: function (url) {
-            Exporter.copyText(
-                url,
-                "Sharing is unavailable here — link copied instead",
-            );
-        },
-
         applyTitle: function (t) {
             /* Every chrome surface that names the document in one place:
                browser tab, toolbar and footer (1.8.2). */
@@ -551,7 +454,6 @@
             /* A document with saved metadata shows its captured title from
                the moment it loads — restored docs included (1.8.2). */
             App.applyTitle(Meta.effectiveMeta().title);
-            App.syncShareItem();
             App.applyFavicon();
             App.dom.footerTitle.hidden = false;
             App.dom.footerSep.hidden = false;
@@ -568,9 +470,10 @@
             Nav.updateChrome();
         },
 
-        /* Re-apply persisted task ticks to the freshly rendered DOM. */
+        /* Re-apply this session's task ticks to the freshly rendered DOM
+           (1.9.6: session-only, never browser storage). */
         applyTaskStates: function (doc) {
-            var saved = DocPref.get(doc.id, "tasks", null);
+            var saved = Session.get(doc.id, "tasks", null);
             if (!saved) return;
             Array.prototype.forEach.call(
                 App.dom.content.querySelectorAll(".task-checkbox"),
@@ -584,8 +487,8 @@
         showEmpty: function () {
             App.state = "empty";
             App.current = null;
-            document.title = "Markdown Webbook";
-            App.dom.headerTitle.textContent = "Markdown Webbook";
+            document.title = "md.html";
+            App.dom.headerTitle.textContent = "md.html";
             App.dom.footerTitle.hidden = true;
             App.dom.footerSep.hidden = true;
             App.dom.content.hidden = true;
@@ -610,20 +513,18 @@
                 "mi-publish",
                 "mi-print",
                 "mi-meta",
-                "mi-pubmenu",
+                "mi-meta-edit",
                 "mi-edit",
             ].forEach(function (id) {
                 var el = $(id);
                 if (el) el.disabled = disabled;
             });
-            var meta = $("mi-meta");
-            if (meta) meta.disabled = disabled;
         },
 
-        /* Extension-aware doc-menu label (1.8.0): "Download .mdx" for an
-           imported .mdx file, "Download .md" otherwise. The label lives in
-           the row's .menu-item-text span — only that text is rewritten, so
-           the icon and layout survive untouched. */
+        /* Extension-aware File-menu label (1.9.6): "Raw markdown (.mdx)"
+           for an imported .mdx file, "Raw markdown (.md)" otherwise. The
+           label lives in the row's .menu-item-text span — only that text is
+           rewritten, so the icon and layout survive untouched. */
         syncDownloadLabel: function () {
             var item = $("mi-download");
             if (!item) return;
@@ -631,60 +532,157 @@
             if (!label) return;
             var next = Exporter.downloadLabel();
             label.textContent = String(label.textContent).replace(
-                /Download\s+\.[a-z0-9]+/i,
+                /Raw markdown\s+\(\.[a-z0-9]+\)/i,
                 next,
             );
         },
 
-        /* ------------------- popovers (Aa settings, menu) ------------------ */
+        /* ----------------- import & export settings (1.9.6) ---------------- */
 
-        /* Publication preference: does the exported publishable HTML keep
-           its reader menu? Per-document (DocPref), default on. */
-        syncPubMenuUi: function () {
-            var item = $("mi-pubmenu");
-            if (!item) return;
-            var on = App.current
-                ? Publication.includeMenu(App.current.id)
-                : true;
-            item.setAttribute("aria-checked", on ? "true" : "false");
-        },
-
-        togglePubMenu: function () {
-            if (!App.current) return;
-            var next = !Publication.includeMenu(App.current.id);
-            var saved = DocPref.set(App.current.id, "pubMenu", next);
-            App.syncPubMenuUi();
-            if (!saved) App.notifyPersistenceFailure();
-            else UI.toast(
-                next
-                    ? "Publication will include the document menu"
-                    : "Publication will be the document only",
-            );
-        },
-
-        /* "Strip media on import": a global import behaviour, persisted app-wide
-           (not per document) and applied the next time content arrives from
-           a file, a URL, the clipboard or dragged text. Off (default) keeps
-           supported media syntax untouched; on, the structural stripping
-           pass runs before render and store, including relative/local paths. */
-        syncStripUi: function () {
-            var item = $("mi-strip");
-            if (item)
-                item.setAttribute(
+        /* Import Settings ("Remove media urls", default false) is a
+           session-only GUI state: it removes media references from the
+           imported working copy — never ordinary hyperlinks — and the
+           original source is never modified. Export Settings resolve
+           through the export-configuration chain (Frontmatter < Compiled
+           < Boot API < GUI); a GUI toggle is the top of that chain for
+           the rest of the session, and it affects only exported copies. */
+        syncImportExportUi: function () {
+            var strip = $("mi-remove-media-urls");
+            if (strip)
+                strip.setAttribute(
                     "aria-checked",
                     MediaTools.stripEnabled ? "true" : "false",
                 );
+            var fm = $("mi-export-frontmatter");
+            if (fm)
+                fm.setAttribute(
+                    "aria-checked",
+                    Config.resolveExportKey("frontmatter") ? "true" : "false",
+                );
+            var menu = $("mi-export-file-menu");
+            if (menu)
+                menu.setAttribute(
+                    "aria-checked",
+                    Config.resolveExportKey("fileMenu") ? "true" : "false",
+                );
         },
 
-        toggleStripMedia: function () {
-            var saved = MediaTools.setStrip(!MediaTools.stripEnabled);
-            App.syncStripUi();
-            if (!saved) App.notifyPersistenceFailure();
-            else UI.toast(
+        toggleRemoveMediaUrls: function () {
+            MediaTools.setStrip(!MediaTools.stripEnabled);
+            App.syncImportExportUi();
+            UI.toast(
                 MediaTools.stripEnabled
-                    ? "Supported media will be stripped on import"
-                    : "Supported media will be kept on import",
+                    ? "Media urls will be removed from imported documents"
+                    : "Media urls will be kept in imported documents",
             );
+        },
+
+        toggleExportFrontmatter: function () {
+            Config.gui.export.frontmatter = !Config.resolveExportKey("frontmatter");
+            App.syncImportExportUi();
+            UI.toast(
+                Config.resolveExportKey("frontmatter")
+                    ? "Markdown exports will include frontmatter"
+                    : "Markdown exports will omit frontmatter",
+            );
+        },
+
+        toggleExportFileMenu: function () {
+            Config.gui.export.fileMenu = !Config.resolveExportKey("fileMenu");
+            App.syncImportExportUi();
+            UI.toast(
+                Config.resolveExportKey("fileMenu")
+                    ? "Published .md.html will include the File menu"
+                    : "Published .md.html will be the document only",
+            );
+        },
+
+        /* ------------------------- mode & profile (1.9.6) ------------------ */
+
+        /* The resolved mode shapes the application surface. Full mode
+           carries the complete menus. Publish mode is the published
+           version's read-only presentation: no import, no editing, no
+           full-version export, a read-only Document properties dialog and
+           no mode controls. The artifact profile clamps the mode before
+           it reaches this function, so a published (.md.html) artifact
+           can only ever resolve to publish mode. */
+        applyMode: function () {
+            var publish = Config.isPublishMode();
+            document.documentElement.setAttribute(
+                "data-mode",
+                publish ? "publish" : "full",
+            );
+            var set = function (id, hidden) {
+                var el = $(id);
+                if (el) el.hidden = hidden;
+            };
+            /* More menu: Edit... exists only in full mode; Document
+               properties is its publish-mode counterpart. */
+            set("mi-edit", publish);
+            set("mi-meta-edit", publish);
+            set("mi-meta", !publish);
+            /* File menu: the Import group and the Full version export are
+               authoring surfaces — the published File menu is export-only. */
+            set("file-import-group", publish);
+            set("mi-import-settings", publish);
+            set("mi-export", publish);
+            /* Export Settings in publish mode keeps only the frontmatter
+               option: whether a published artifact carries the File menu
+               was decided by its author. */
+            set("mi-export-file-menu", publish);
+            /* Publish mode is read-only. The metadata dialog keeps its
+               readable properties view; its description, its Edit button
+               and the editing form are taken out of the accessible
+               surface (published artifacts remove them from the file
+               itself — see Publication). The form's visibility is owned
+               by Meta.setMode and restored through it. */
+            ["meta-description", "meta-edit"].forEach(function (id) {
+                var el = $(id);
+                if (el) el.hidden = publish;
+            });
+            var form = $("meta-form");
+            if (publish) {
+                if (form) form.hidden = true;
+            } else if (form && typeof Meta !== "undefined" && Meta.form) {
+                Meta.setMode(Meta.mode);
+            }
+            /* Authoring rows leave the shortcut map in publish mode. */
+            var help = $("help-panel");
+            if (help) {
+                Array.prototype.forEach.call(
+                    help.querySelectorAll('.help-row[data-authoring="true"]'),
+                    function (row) {
+                        row.hidden = publish;
+                    },
+                );
+            }
+            /* The empty state's import actions are authoring commands. */
+            set("btn-open-empty", publish);
+            set("btn-paste-empty", publish);
+            set("btn-url-empty", publish);
+            App.syncToolbar();
+        },
+
+        /* Import commands (menus, shortcuts, drag & drop) exist only in
+           full mode — the published version must not import replacement
+           content. */
+        canImport: function () {
+            return !Config.isPublishMode();
+        },
+
+        /* A print request fires once, when a document that carries it
+           becomes ready. In-place re-renders ("reloaded" — e.g. a raw-HTML
+           toggle) are view updates and never trigger printing. */
+        maybeAutoPrint: function (ctx) {
+            if (App._autoPrinted) return;
+            if (ctx && ctx.origin === "reloaded") return;
+            if (!Config.resolvePrint()) return;
+            App._autoPrinted = true;
+            setTimeout(function () {
+                try {
+                    window.print();
+                } catch (e) {}
+            }, 350);
         },
 
         /* ------------------ paste from clipboard (1.8.6) -------------------*/
@@ -703,6 +701,10 @@
             var fail = function (msg) {
                 UI.toast(msg, true);
             };
+            if (!App.canImport()) {
+                fail("The published version doesn't import documents");
+                return;
+            }
             var board = navigator.clipboard || null;
             if (!board || typeof board.readText !== "function") {
                 fail("Pasting isn't available in this browser");
@@ -772,38 +774,6 @@
             });
         },
 
-        /* One-time cleanup: the per-document raw-HTML override was removed
-           with its doc-menu control — leftover state is deleted, not kept
-           hidden (remove, don't hide). */
-        purgeLegacyStrictPrefs: function () {
-            if (!Storage.available) return;
-            var stale = [];
-            try {
-                for (var i = 0; i < localStorage.length; i++) {
-                    var k = localStorage.key(i);
-                    if (k && k.indexOf(LS_PREFIX + "docpref:") === 0)
-                        stale.push(k);
-                }
-            } catch (e) {
-                return;
-            }
-            stale.forEach(function (k) {
-                try {
-                    var prefs = JSON.parse(localStorage.getItem(k));
-                    if (prefs && "rawHtml" in prefs) {
-                        delete prefs.rawHtml;
-                        var empty = true;
-                        for (var any in prefs) {
-                            empty = false;
-                            break;
-                        }
-                        if (empty) localStorage.removeItem(k);
-                        else localStorage.setItem(k, JSON.stringify(prefs));
-                    }
-                } catch (e) {}
-            });
-        },
-
         /* One popover owner manages the unified More surface. File, View and
            Edit are internal views; they never become competing popovers.
            A menu and the findbar are mutually exclusive (1.9.3): opening
@@ -849,31 +819,62 @@
         },
 
         showMoreView: function (view, focusTarget) {
-            var valid = ["home", "file", "view", "edit"];
+            var valid = [
+                "home", "file", "view", "edit", "import-settings", "export-settings",
+            ];
             if (valid.indexOf(view) === -1) return false;
             if (!App.dom || !App.dom.moreMenu) return false;
+            /* Settings menus are children of the File panel: their back
+               control returns to File, not to More (1.9.6). */
+            var parentOf = function (v) {
+                return v === "import-settings" || v === "export-settings"
+                    ? "file"
+                    : "home";
+            };
             var previousView = App.menuView;
             if (view === "home" && previousView !== "home") {
                 focusTarget = focusTarget || App.menuReturnFocus;
                 App.menuReturnFocus = null;
             } else if (view !== "home" && previousView === "home") {
-                App.menuReturnFocus = focusTarget || App.dom.moreHome.querySelector('[data-menu-view="' + view + '"]');
+                App.menuReturnFocus =
+                    focusTarget ||
+                    App.dom.moreHome.querySelector('[data-menu-view="' + view + '"]');
+            } else if (
+                previousView !== "home" &&
+                parentOf(previousView) === view
+            ) {
+                /* Back out of a settings menu: focus the adjust icon that
+                   opened it (it lives in the File panel, which is visible
+                   again). */
+                focusTarget =
+                    focusTarget ||
+                    App.dom.moreMenu.querySelector(
+                        '[data-menu-view="' + previousView + '"]',
+                    );
+            } else if (view !== "home" && parentOf(view) === previousView) {
+                /* Forward into a settings menu: focus its first control —
+                   the opening icon is about to be hidden with its panel. */
+                focusTarget = null;
             }
             App.menuView = view;
             if (App.dom.moreMenu) {
-                /* Submenu navigation (1.9.5): the journey into File,
-                   View or Edit travels forward; the back control returns.
-                   The router records the direction so the entering panel
-                   slides in from the side it came from. */
+                /* Submenu navigation (1.9.5): the journey travels forward;
+                   the back control returns. The router records the
+                   direction so the entering panel slides in from the side
+                   it came from. */
                 App.dom.moreMenu.setAttribute(
                     "data-nav",
-                    view === "home" ? "back" : "forward",
+                    previousView !== "home" && parentOf(previousView) === view
+                        ? "back"
+                        : "forward",
                 );
                 var titleIds = {
                     home: "more-home-title",
                     file: "file-menu-title",
                     view: "view-menu-title",
                     edit: "edit-menu-title",
+                    "import-settings": "import-settings-title",
+                    "export-settings": "export-settings-title",
                 };
                 App.dom.moreMenu.setAttribute("aria-labelledby", titleIds[view]);
             }
@@ -895,10 +896,11 @@
             );
             if (view === "file") {
                 App.syncToolbar();
-                App.syncPubMenuUi();
-                App.syncStripUi();
+                App.syncImportExportUi();
             } else if (view === "view") {
                 App.syncSettingsUi();
+            } else if (view === "import-settings" || view === "export-settings") {
+                App.syncImportExportUi();
             }
             var target = focusTarget || (view === "home"
                 ? App.dom.moreHome.querySelector("button:not([hidden]):not([disabled])")
@@ -1086,6 +1088,10 @@
 
         handleFile: function (file) {
             if (!file) return;
+            if (!App.canImport()) {
+                UI.toast("The published version doesn't import documents", true);
+                return;
+            }
             var okName = /\.(md|markdown|mdown|mdx|txt)$/i.test(file.name || "");
             var okType = /^text\/|markdown/i.test(file.type || "");
             if (!okName && !okType) {

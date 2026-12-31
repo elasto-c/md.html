@@ -1,4 +1,4 @@
-/* Media viewer — Markdown Webbook's port of Gallery Mode 1.3.8's
+/* Media viewer — md.html's port of Gallery Mode 1.3.8's
  * Lightroom (MIT), with UI and interactions 1:1.
  * Dependencies: the application UI (toast, DOM helpers).
  * This source fragment is assembled into the private application IIFE by build.js.

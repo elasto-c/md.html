@@ -80,7 +80,7 @@
                 },
                 {
                     group: "Commands",
-                    label: "Import a Markdown file…",
+                    label: "Open markdown file…",
                     hint: "Ctrl O",
                     authoringOnly: true,
                     run: function () {
@@ -94,7 +94,6 @@
                         var cur = Settings.resolvedTheme();
                         if (Settings.set("theme", cur === "dark" ? "light" : "dark")) {
                             App.syncSettingsUi();
-                            if (!Settings.lastPersisted) App.notifyPersistenceFailure();
                         }
                     },
                 },
@@ -118,14 +117,17 @@
                 cmds.push(
                     {
                         group: "Commands",
-                        label: "Copy Markdown",
+                        label: "Copy as markdown",
                         run: function () {
-                            Exporter.copyText(App.current.source, "Markdown copied");
+                            Exporter.copyText(
+                                Exporter.markdownExport(),
+                                "Markdown copied",
+                            );
                         },
                     },
                     {
                         group: "Commands",
-                        label: "Copy rendered text",
+                        label: "Copy as rendered text",
                         run: function () {
                             Exporter.copyText(
                                 Exporter.renderedText(),
@@ -142,17 +144,24 @@
                     },
                     {
                         group: "Commands",
-                        label: "Export standalone HTML",
+                        label: "Full version (.app.md.html)",
+                        authoringOnly: true,
                         run: function () {
                             Exporter.exportHTML();
                         },
                     },
                     {
                         group: "Commands",
-                        label: "Export publishable HTML",
-                        authoringOnly: true,
+                        label: "Publish version (.md.html)",
                         run: function () {
                             Exporter.exportPublication();
+                        },
+                    },
+                    {
+                        group: "Commands",
+                        label: "Document properties",
+                        run: function () {
+                            Meta.openEditor();
                         },
                     },
                     {
@@ -177,7 +186,9 @@
 
         items: function () {
             var items = Palette.commands();
-            if (window.MDWB_PUB) {
+            /* Publish mode keeps the reader commands only — the same set
+               the published File menu offers, plus navigation. */
+            if (Config.isPublishMode()) {
                 items = items.filter(function (item) { return !item.authoringOnly; });
             }
 

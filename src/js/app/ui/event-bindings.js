@@ -10,22 +10,35 @@
             App.dom.moreMenu.addEventListener("click", function (e) {
                 var back = e.target.closest("[data-menu-back]");
                 if (back) {
-                    App.showMoreView("home");
+                    /* Settings menus return to File; every other panel
+                       returns to More (1.9.6). */
+                    var parent =
+                        App.menuView === "import-settings" ||
+                        App.menuView === "export-settings"
+                            ? "file"
+                            : "home";
+                    App.showMoreView(parent);
                     return;
                 }
                 var route = e.target.closest("[data-menu-view]");
                 if (route) App.showMoreView(route.getAttribute("data-menu-view"), route);
             });
-            App.dom.btnOpenEmpty.addEventListener("click", function () {
-                App.dom.fileInput.click();
-            });
-            App.dom.btnPasteEmpty.addEventListener("click", function () {
-                /* Keep readText() inside this direct user-gesture call stack. */
-                App.pasteFromClipboard();
-            });
-            App.dom.btnUrlEmpty.addEventListener("click", function () {
-                OpenUrl.openEditor();
-            });
+            /* The empty state's import actions are absent from published
+               artifacts (removed at export time, hidden in publish mode),
+               so every binding tolerates a missing node. */
+            if (App.dom.btnOpenEmpty)
+                App.dom.btnOpenEmpty.addEventListener("click", function () {
+                    App.dom.fileInput.click();
+                });
+            if (App.dom.btnPasteEmpty)
+                App.dom.btnPasteEmpty.addEventListener("click", function () {
+                    /* Keep readText() inside this direct user-gesture call stack. */
+                    App.pasteFromClipboard();
+                });
+            if (App.dom.btnUrlEmpty)
+                App.dom.btnUrlEmpty.addEventListener("click", function () {
+                    OpenUrl.openEditor();
+                });
 
             App.dom.fileInput.addEventListener(
                 "change",
@@ -37,9 +50,9 @@
             );
 
             /* Document menu: import, url import, metadata, export suite
-               (R14, 1.8.0) and the publication preference. Published
-               replicas strip the authoring items (mi-open / mi-open-url /
-               mi-meta / mi-export / mi-pubmenu), so those bindings must
+               (R14, 1.8.0) and the import/export settings. Published
+               artifacts strip the authoring items at export time, and
+               publish mode hides them at runtime, so those bindings must
                tolerate absence — removed, not hidden. */
             var bindMenuItem = function (id, fn) {
                 var el = $(id);
@@ -57,23 +70,26 @@
                 App.closePopovers();
                 App.pasteFromClipboard();
             });
+            bindMenuItem("mi-meta-edit", function () {
+                App.closePopovers(true);
+                Meta.openEditor();
+            });
+            /* Document properties (publish mode): the same dialog, always
+               read-only there — the editing form is out of the surface. */
             bindMenuItem("mi-meta", function () {
                 App.closePopovers(true);
                 Meta.openEditor();
             });
-            $("mi-share").addEventListener("click", function () {
+            bindMenuItem("mi-copy-md", function () {
                 App.closePopovers();
-                App.shareDocument();
-            });
-            $("mi-copy-md").addEventListener("click", function () {
-                App.closePopovers();
-                /* Copy Markdown embeds the same effective-metadata block
-                   as Download .md (1.9.4): document properties travel
-                   with the text however it leaves the app. */
+                /* Copy as markdown builds the same bytes as Raw markdown
+                   (.md) — properties travel with the text however it
+                   leaves the app, subject to the frontmatter export
+                   setting (1.9.6). */
                 if (App.current)
                     Exporter.copyText(Exporter.markdownExport(), "Markdown copied");
             });
-            $("mi-copy-text").addEventListener("click", function () {
+            bindMenuItem("mi-copy-text", function () {
                 App.closePopovers();
                 if (App.current)
                     Exporter.copyText(
@@ -81,7 +97,7 @@
                         "Rendered text copied",
                     );
             });
-            $("mi-download").addEventListener("click", function () {
+            bindMenuItem("mi-download", function () {
                 App.closePopovers();
                 Exporter.download();
             });
@@ -93,15 +109,18 @@
                 App.closePopovers();
                 Exporter.exportPublication();
             });
-            $("mi-print").addEventListener("click", function () {
+            bindMenuItem("mi-print", function () {
                 App.closePopovers();
                 Exporter.printDoc();
             });
-            bindMenuItem("mi-pubmenu", function () {
-                App.togglePubMenu();
+            bindMenuItem("mi-remove-media-urls", function () {
+                App.toggleRemoveMediaUrls();
             });
-            bindMenuItem("mi-strip", function () {
-                App.toggleStripMedia();
+            bindMenuItem("mi-export-frontmatter", function () {
+                App.toggleExportFrontmatter();
+            });
+            bindMenuItem("mi-export-file-menu", function () {
+                App.toggleExportFileMenu();
             });
 
             /* Command and Shortcuts retain their existing implementations. */
@@ -125,8 +144,9 @@
                 var key = btn.closest(".seg").getAttribute("data-setting");
                 var prev = Settings.get(key);
                 if (!Settings.set(key, btn.getAttribute("data-value"))) return;
+                /* A settings click is a GUI change — the highest layer of
+                   the view chain for the rest of the session (1.9.6). */
                 App.syncSettingsUi();
-                if (!Settings.lastPersisted) App.notifyPersistenceFailure();
                 if (key === "autoHide") {
                     App.resetToolbarScroll(window.scrollY || 0);
                     if (Settings.get("autoHide") === "off") App.setToolbarHidden(false);
@@ -137,16 +157,15 @@
                     prev !== Settings.get(key)
                 ) {
                     /* Keep the reader exactly where they are: pin the live
-                       position (never the throttled save or the URL hash),
-                       then re-render in place. */
+                       position (never the URL hash), then re-render in
+                       place. */
                     App._keepScrollY = window.scrollY || 0;
                     Nav.saveScrollNow();
-                    App._skipConfirm = true;
                     App.loadDocument(App.current.source, "reloaded");
                     UI.toast(
-                        Settings.get("rawHtml") === "strip"
-                            ? "Raw HTML is now stripped"
-                            : "Raw HTML is now sanitised",
+                        Settings.get("rawHtml") === "remove"
+                            ? "Author HTML will be removed before rendering"
+                            : "Author HTML will be sanitised",
                     );
                 }
             });
@@ -185,10 +204,9 @@
                 if (!App.current) return;
                 var idx = box.getAttribute("data-task-index");
                 if (idx == null) return;
-                var tasks = DocPref.get(App.current.id, "tasks", {}) || {};
+                var tasks = Session.get(App.current.id, "tasks", {}) || {};
                 tasks[idx] = !!box.checked;
-                if (!DocPref.set(App.current.id, "tasks", tasks))
-                    App.notifyPersistenceFailure();
+                Session.set(App.current.id, "tasks", tasks);
             });
 
             /* Content clicks (delegated, one listener, M1 1.1): per-block
@@ -417,11 +435,10 @@
                         return;
                     }
                     if (k === "o") {
-                        /* Published replicas (window.MDWB_PUB) have no
-                           open-file shortcut: the row is gone from the Help
-                           map and the listener is not installed, so Ctrl+O
-                           falls through untouched. */
-                        if (!window.MDWB_PUB) {
+                        /* Publish mode has no open-file shortcut: the row
+                           is gone from the Help map and the command is
+                           refused, so Ctrl+O falls through untouched. */
+                        if (App.canImport()) {
                             e.preventDefault();
                             App.dom.fileInput.click();
                         }
@@ -429,13 +446,13 @@
                     }
                     if (k === "v" && e.shiftKey) {
                         /* Paste from clipboard (1.8.2): the same guarded
-                           flow as the doc-menu item — every outcome, from
+                           flow as the File-menu item — every outcome, from
                            a rendered document to a denied clipboard, is
-                           announced with a toast. Publications drop the
-                           Help row and skip the listener entirely, and
-                           inside an editable control the browser's own
+                           announced with a toast. Publish mode drops the
+                           Help row and refuses the command, and inside an
+                           editable control the browser's own
                            paste-as-plain-text stays native. */
-                        if (!window.MDWB_PUB && !App.typingTarget(e.target)) {
+                        if (App.canImport() && !App.typingTarget(e.target)) {
                             e.preventDefault();
                             App.pasteFromClipboard();
                         }
@@ -561,6 +578,10 @@
             document.addEventListener("dragenter", function (e) {
                 if (!hasFiles(e)) return;
                 e.preventDefault();
+                /* Publish mode blocks import: the drop is still swallowed
+                   (the browser must not navigate away from the document),
+                   but no import affordance appears. */
+                if (!App.canImport()) return;
                 dragDepth++;
                 UI.showDrop();
             });
@@ -575,6 +596,10 @@
                 e.preventDefault();
                 dragDepth = 0;
                 UI.hideDrop();
+                if (!App.canImport()) {
+                    UI.toast("The published version doesn't import documents", true);
+                    return;
+                }
                 var files = e.dataTransfer && e.dataTransfer.files;
                 if (files && files.length) {
                     App.handleFile(files[0]);
@@ -593,11 +618,4 @@
                (1.8.0) — the behaviour never worked reliably and the welcome
                document no longer advertises it. */
 
-            /* Recovery guard: only armed when a document could not persist */
-            window.addEventListener("beforeunload", function (e) {
-                if (App.persistFailed && App.current) {
-                    e.preventDefault();
-                    e.returnValue = "";
-                }
-            });
     };

@@ -9,13 +9,20 @@
         <meta name="color-scheme" content="light dark" />
         <meta
             name="description"
-            content="A portable, self-contained Markdown reading environment. Open a .md file, paste from the clipboard, drag and drop, or fetch one from a url — no server, no account."
+            content="md.html — a portable, self-contained Markdown reading and publishing environment. Open a .md file, paste from the clipboard, drag and drop, or fetch one from a url — no server, no account."
         />
-        <title>Markdown Webbook</title>
+        <title>md.html</title>
         <link
             rel="icon"
             href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%3E%3Cpath%20fill='%230969da'%20d='M2%203h6a4%204%200%200%201%204%204v14a3%203%200%200%200-3-3H2z'/%3E%3Cpath%20fill='%230969da'%20d='M22%203h-6a4%204%200%200%200-4%204v14a3%203%200%200%201%203-3h7z'/%3E%3C/svg%3E"
         />
+        <!-- Compiled configuration (1.9.6): the artifact's explicitly
+             designated capability profile and compiled-document role. The
+             canonical build ships the app profile and the default document;
+             exports replace this payload (profile, docRole, source, view and
+             export snapshots). Nothing may infer the profile from a
+             filename — this designation is authoritative. -->
+        <script>window.MDHTML_COMPILED = { "v": 1, "profile": "app", "docRole": "default" };</script>
         <script>__WB_INLINE_JS_BOOT__</script>
         <style>__WB_INLINE_CSS__</style>
     </head>
@@ -41,7 +48,7 @@
                         <line x1="3" y1="18" x2="3.01" y2="18"></line>
                     </svg>
                 </button>
-                <span id="header-title" class="doc-title">Markdown Webbook</span>
+                <span id="header-title" class="doc-title">md.html</span>
                 <input
                     type="file"
                     id="file-input"
@@ -135,10 +142,11 @@
             </div>
         </div>
 
-        <!-- One menu component serves More, File, View and Edit: a fixed
-             .menu surface whose .menu-panel views switch in place. Content
-             types: .menu-title (back chevron left + .menu-title-text
-             centred), .section-label, .menu-item, .menu-menu-item,
+        <!-- One menu component serves More, File, View, Edit, Import
+             Settings and Export Settings: a fixed .menu surface whose
+             .menu-panel views switch in place. Content types: .menu-title
+             (back chevron left + .menu-title-text centred),
+             .section-label, .menu-item, .menu-menu-item,
              .menu-separation-line, .pop-row, .pop-row-stacked. -->
         <div id="more-menu" class="menu" role="dialog" aria-modal="false" aria-labelledby="more-home-title" hidden>
             <section class="menu-panel" id="more-home" data-menu-panel="home" aria-label="More options">
@@ -159,13 +167,14 @@
                         <span class="menu-item-text">Edit...</span>
                         <svg class="menu-item-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
                     </button>
-                    <!-- Share (1.9.4): only present while the document has a
-                         reasonably valid canonical URL (Edit HTML metadata);
-                         opens the OS share sheet, with a clipboard fallback.
-                         Hidden here, shown by App.syncShareItem(). -->
-                    <button class="menu-item" id="mi-share" type="button" hidden>
-                        <svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
-                        <span class="menu-item-text">Share</span>
+                    <!-- Document properties (1.9.6): the publish-mode
+                         entry. Full mode reaches the same dialog through
+                         Edit → Edit HTML metadata; publish mode has no
+                         Edit panel, so the reader-facing item sits here.
+                         App.applyMode() toggles which of the two is
+                         visible. -->
+                    <button class="menu-item" id="mi-meta" type="button" hidden>
+                        <svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="13" y2="17"></line></svg><span class="menu-item-text">Document properties</span>
                     </button>
                     <button class="menu-item" id="mi-palette" type="button" aria-keyshortcuts="Control+K Meta+K">
                         <svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline><polyline points="15 18 21 12 15 6"></polyline></svg>
@@ -182,33 +191,73 @@
 
             <section id="doc-menu" class="menu-panel" data-menu-panel="file" aria-label="File" hidden>
                 <h2 class="menu-title" id="file-menu-title">
-                    <button class="menu-title-back" type="button" data-menu-back aria-label="Back to More">
-                        <svg class="menu-title-back-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
+                    <button class="menu-clickable-icon" type="button" data-menu-back aria-label="Back to More">
+                        <svg class="menu-clickable-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
                     </button>
                     <span class="menu-title-text">File</span>
                 </h2>
                 <div class="menu-body">
-                    <div class="section-label">Import</div>
-                    <button class="menu-item" id="mi-open" type="button" aria-keyshortcuts="Control+O Meta+O"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg><span class="menu-item-text">Open Markdown file…</span></button>
-                    <button class="menu-item" id="mi-open-url" type="button"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg><span class="menu-item-text">Open from url…</span></button>
-                    <button class="menu-item" id="mi-paste" type="button" aria-keyshortcuts="Control+Shift+V Meta+Shift+V"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path></svg><span class="menu-item-text">Paste from clipboard</span></button>
-                    <div class="section-label">Export</div>
-                    <button class="menu-item" id="mi-copy-md" type="button"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><span class="menu-item-text">Copy Markdown</span></button>
-                    <button class="menu-item" id="mi-copy-text" type="button"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="16" y2="12"></line><line x1="4" y1="17" x2="18" y2="17"></line></svg><span class="menu-item-text">Copy rendered text</span></button>
-                    <button class="menu-item" id="mi-download" type="button"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg><span class="menu-item-text">Download .md</span></button>
-                    <button class="menu-item" id="mi-export" type="button"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"></path><polyline points="16 6 12 2 8 6"></polyline><line x1="12" y1="2" x2="12" y2="15"></line></svg><span class="menu-item-text">Export standalone HTML</span></button>
-                    <button class="menu-item" id="mi-publish" type="button"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg><span class="menu-item-text">Export publishable HTML</span></button>
-                    <button class="menu-item" id="mi-print" type="button"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg><span class="menu-item-text">Print / save as PDF</span></button>
-                    <hr class="menu-separation-line" />
-                    <button class="menu-item" id="mi-strip" type="button" aria-checked="false" role="checkbox" title="Removes supported image, audio and video constructs on import, including relative media paths."><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg><span class="menu-item-copy"><span class="menu-item-text">Strip media on import</span><span class="menu-item-subtext">Includes relative paths</span></span><span class="menu-switch" aria-hidden="true"><span class="menu-switch-knob"></span></span></button>
-                    <button class="menu-item" id="mi-pubmenu" type="button" role="checkbox" aria-checked="true"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="15" y2="12"></line><line x1="3" y1="18" x2="18" y2="18"></line></svg><span class="menu-item-text">Include document menu in publication</span><span class="menu-switch" aria-hidden="true"><span class="menu-switch-knob"></span></span></button>
+                    <!-- Import group: each group label carries a clickable
+                         adjust icon (.menu-clickable-icon with the
+                         horizontal-sliders glyph) that routes to the
+                         group's settings menu. -->
+                    <div class="menu-group" id="file-import-group">
+                        <div class="menu-group-head">
+                            <span class="section-label">Import</span>
+                            <button class="menu-clickable-icon menu-group-settings" id="mi-import-settings" type="button" data-menu-view="import-settings" aria-controls="import-settings" aria-expanded="false" aria-label="Import settings" title="Import settings">
+                                <svg class="menu-clickable-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="8" x2="20" y2="8"></line><line x1="4" y1="16" x2="20" y2="16"></line><circle cx="9.5" cy="8" r="2.6"></circle><circle cx="14.5" cy="16" r="2.6"></circle></svg>
+                            </button>
+                        </div>
+                        <button class="menu-item" id="mi-open" type="button" aria-keyshortcuts="Control+O Meta+O"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg><span class="menu-item-text">Open markdown file…</span></button>
+                        <button class="menu-item" id="mi-open-url" type="button"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg><span class="menu-item-text">Open from url…</span></button>
+                        <button class="menu-item" id="mi-paste" type="button" aria-keyshortcuts="Control+Shift+V Meta+Shift+V"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path></svg><span class="menu-item-text">Paste from clipboard</span></button>
+                    </div>
+                    <div class="menu-group" id="file-export-group">
+                        <div class="menu-group-head">
+                            <span class="section-label">Export</span>
+                            <button class="menu-clickable-icon menu-group-settings" id="mi-export-settings" type="button" data-menu-view="export-settings" aria-controls="export-settings" aria-expanded="false" aria-label="Export settings" title="Export settings">
+                                <svg class="menu-clickable-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="8" x2="20" y2="8"></line><line x1="4" y1="16" x2="20" y2="16"></line><circle cx="9.5" cy="8" r="2.6"></circle><circle cx="14.5" cy="16" r="2.6"></circle></svg>
+                            </button>
+                        </div>
+                        <button class="menu-item" id="mi-copy-md" type="button"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><span class="menu-item-text">Copy as markdown</span></button>
+                        <button class="menu-item" id="mi-copy-text" type="button"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="16" y2="12"></line><line x1="4" y1="17" x2="18" y2="17"></line></svg><span class="menu-item-text">Copy as rendered text</span></button>
+                        <button class="menu-item" id="mi-download" type="button"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg><span class="menu-item-text">Raw markdown (.md)</span></button>
+                        <button class="menu-item" id="mi-export" type="button"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"></path><polyline points="16 6 12 2 8 6"></polyline><line x1="12" y1="2" x2="12" y2="15"></line></svg><span class="menu-item-text">Full version (.app.md.html)</span></button>
+                        <button class="menu-item" id="mi-publish" type="button"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg><span class="menu-item-text">Publish version (.md.html)</span></button>
+                        <button class="menu-item" id="mi-print" type="button"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg><span class="menu-item-text">Print / save as PDF</span></button>
+                    </div>
+                </div>
+            </section>
+
+            <section id="import-settings" class="menu-panel" data-menu-panel="import-settings" data-menu-parent="file" aria-label="Import settings" hidden>
+                <h2 class="menu-title" id="import-settings-title">
+                    <button class="menu-clickable-icon" type="button" data-menu-back aria-label="Back to File">
+                        <svg class="menu-clickable-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
+                    </button>
+                    <span class="menu-title-text">Import Settings</span>
+                </h2>
+                <div class="menu-body">
+                    <button class="menu-item" id="mi-remove-media-urls" type="button" aria-checked="false" role="checkbox" title="Removes media references from the imported working copy — image, audio and video constructs, including relative media paths. Ordinary hyperlinks are kept, and the original source is never modified."><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg><span class="menu-item-copy"><span class="menu-item-text">Remove media urls</span><span class="menu-item-subtext">Media references only — links stay</span></span><span class="menu-switch" aria-hidden="true"><span class="menu-switch-knob"></span></span></button>
+                </div>
+            </section>
+
+            <section id="export-settings" class="menu-panel" data-menu-panel="export-settings" data-menu-parent="file" aria-label="Export settings" hidden>
+                <h2 class="menu-title" id="export-settings-title">
+                    <button class="menu-clickable-icon" type="button" data-menu-back aria-label="Back to File">
+                        <svg class="menu-clickable-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
+                    </button>
+                    <span class="menu-title-text">Export Settings</span>
+                </h2>
+                <div class="menu-body">
+                    <button class="menu-item" id="mi-export-frontmatter" type="button" aria-checked="true" role="checkbox" title="Retains the document's YAML frontmatter in Markdown-bearing exports, including the Markdown source embedded in HTML exports. Metadata already represented in rendered HTML is not removed."><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg><span class="menu-item-copy"><span class="menu-item-text">Include markdown frontmatter</span><span class="menu-item-subtext">Markdown-bearing exports</span></span><span class="menu-switch" aria-hidden="true"><span class="menu-switch-knob"></span></span></button>
+                    <button class="menu-item" id="mi-export-file-menu" type="button" aria-checked="true" role="checkbox" title="Includes the restricted, export-only File menu in the published .md.html artifact. It does not grant import, editing, full-mode or additional Boot API capabilities."><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="15" y2="12"></line><line x1="3" y1="18" x2="18" y2="18"></line></svg><span class="menu-item-copy"><span class="menu-item-text">Include FILE Menu in .md.html</span><span class="menu-item-subtext">Restricted, export-only menu</span></span><span class="menu-switch" aria-hidden="true"><span class="menu-switch-knob"></span></span></button>
                 </div>
             </section>
 
             <section id="aa-popover" class="menu-panel" data-menu-panel="view" aria-label="View" hidden>
                 <h2 class="menu-title" id="view-menu-title">
-                    <button class="menu-title-back" type="button" data-menu-back aria-label="Back to More">
-                        <svg class="menu-title-back-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
+                    <button class="menu-clickable-icon" type="button" data-menu-back aria-label="Back to More">
+                        <svg class="menu-clickable-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
                     </button>
                     <span class="menu-title-text">View</span>
                 </h2>
@@ -227,7 +276,7 @@
                     <div class="pop-row"><span class="menu-item-text" id="lbl-width">Width</span><div class="seg" role="group" aria-labelledby="lbl-width" data-setting="width"><button type="button" data-value="s" aria-pressed="false" title="Compact">S</button><button type="button" data-value="m" aria-pressed="false" title="Comfortable">M</button><button type="button" data-value="l" aria-pressed="false" title="Wide">L</button></div></div>
                     <div class="pop-row"><span class="menu-item-text" id="lbl-align">Text align</span><div class="seg icon-seg" role="group" aria-labelledby="lbl-align" data-setting="align"><button type="button" data-value="left" aria-label="Align left" title="Align left" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 10h11M4 14h16M4 18h11"></path></svg></button><button type="button" data-value="center" aria-label="Align centre" title="Align centre" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 10h10M4 14h16M7 18h10"></path></svg></button><button type="button" data-value="justify" aria-label="Justify text" title="Justify text" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 10h16M4 14h16M4 18h16"></path></svg></button></div></div>
                     <div class="pop-row"><span class="menu-item-text" id="lbl-family">Typeface</span><div class="seg" role="group" aria-labelledby="lbl-family" data-setting="family"><button type="button" data-value="sans" aria-pressed="false">Sans</button><button type="button" data-value="serif" aria-pressed="false">Serif</button></div></div>
-                    <div class="pop-row"><span class="menu-item-text" id="lbl-raw">Raw HTML</span><div class="seg" role="group" aria-labelledby="lbl-raw" data-setting="rawHtml"><button type="button" data-value="allow" aria-pressed="false" title="Render sanitised HTML (default)">Sanitise</button><button type="button" data-value="strip" aria-pressed="false" title="Strict: remove all raw HTML">Strip</button></div></div>
+                    <div class="pop-row"><span class="menu-item-text" id="lbl-raw">Raw HTML</span><div class="seg" role="group" aria-labelledby="lbl-raw" data-setting="rawHtml"><button type="button" data-value="sanitise" aria-pressed="false" title="Permit supported author-supplied raw HTML after sanitisation (default)">Sanitise</button><button type="button" data-value="remove" aria-pressed="false" title="Remove author-supplied raw HTML before rendering">Remove</button></div></div>
                     <hr class="menu-separation-line" />
                     <div class="pop-row-stacked"><span class="menu-item-text" id="lbl-accent">Header accent</span><div class="seg swatches" role="group" aria-labelledby="lbl-accent" data-setting="accent"><button type="button" data-value="none" aria-pressed="false" title="No header accent (default)"><span class="dot dot-none" aria-hidden="true"></span>None</button><button type="button" data-value="blue" aria-pressed="false" title="Blue header accent"><span class="dot dot-blue" aria-hidden="true"></span>Blue</button><button type="button" data-value="orange" aria-pressed="false" title="Orange header accent"><span class="dot dot-orange" aria-hidden="true"></span>Orange</button><button type="button" data-value="yellow" aria-pressed="false" title="Yellow header accent"><span class="dot dot-yellow" aria-hidden="true"></span>Yellow</button><button type="button" data-value="green" aria-pressed="false" title="Green header accent"><span class="dot dot-green" aria-hidden="true"></span>Green</button></div></div>
                 </div>
@@ -235,13 +284,13 @@
 
             <section id="edit-menu" class="menu-panel" data-menu-panel="edit" aria-label="Edit" hidden>
                 <h2 class="menu-title" id="edit-menu-title">
-                    <button class="menu-title-back" type="button" data-menu-back aria-label="Back to More">
-                        <svg class="menu-title-back-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
+                    <button class="menu-clickable-icon" type="button" data-menu-back aria-label="Back to More">
+                        <svg class="menu-clickable-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
                     </button>
                     <span class="menu-title-text">Edit</span>
                 </h2>
                 <div class="menu-body">
-                    <button class="menu-item" id="mi-meta" type="button"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="13" y2="17"></line></svg><span class="menu-item-text">Edit HTML metadata</span></button>
+                    <button class="menu-item" id="mi-meta-edit" type="button"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="13" y2="17"></line></svg><span class="menu-item-text">Edit HTML metadata</span></button>
                 </div>
             </section>
         </div>
@@ -299,8 +348,8 @@
                 <div class="help-row"><span>Next match</span><span class="keys"><span class="kbd">Enter</span></span></div>
                 <div class="help-row"><span>Previous match</span><span class="keys"><span class="kbd">Shift</span><span class="kbd">Enter</span></span></div>
                 <div class="help-group">Document</div>
-                <div class="help-row"><span>Open a file</span><span class="keys"><span class="kbd">Ctrl</span><span class="kbd">O</span></span></div>
-                <div class="help-row"><span>Paste from clipboard</span><span class="keys"><span class="kbd">Ctrl</span><span class="kbd">Shift</span><span class="kbd">V</span></span></div>
+                <div class="help-row" data-authoring="true"><span>Open markdown file</span><span class="keys"><span class="kbd">Ctrl</span><span class="kbd">O</span></span></div>
+                <div class="help-row" data-authoring="true"><span>Paste from clipboard</span><span class="keys"><span class="kbd">Ctrl</span><span class="kbd">Shift</span><span class="kbd">V</span></span></div>
                 <div class="help-row"><span>File actions</span><span class="keys"><span class="kbd">More</span><span class="kbd">›</span><span class="kbd">File</span></span></div>
                 <div class="help-row"><span>View settings</span><span class="keys"><span class="kbd">More</span><span class="kbd">›</span><span class="kbd">View</span></span></div>
             </div>
@@ -392,7 +441,7 @@
         </main>
 
         <footer class="footer">
-            <span id="footer-title" hidden></span><span id="footer-sep" hidden> · </span>Markdown Webbook
+            <span id="footer-title" hidden></span><span id="footer-sep" hidden> · </span>md.html
         </footer>
 
         <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true">
@@ -402,7 +451,7 @@
             </button>
         </div>
 
-        <!-- The media viewer (1.9.5) — Markdown Webbook's port of Gallery
+        <!-- The media viewer (1.9.5) — md.html's port of Gallery
              Mode 1.3.8's Lightroom, UI and interactions 1:1: a stage with
              the image or native-controls video, a glass-pill chrome layer
              (back, padded counter, locate / info / 1:1 / download tools),
@@ -612,11 +661,18 @@
         </div>
 
         <!--
-          Embedded document (the "publish" path). To bake a book into this file,
-          paste raw Markdown between the markers below. Any literal closing
-          script tag inside the text MUST be escaped as "<\/script" — the app's
-          Source.escapeEmbed() does this automatically for export paths.
-          Legacy files using #markdown-content / #markdown-title are still read.
+          Embedded default document (the canonical build's compiled
+          document, role "default"). To bake your own book into a copy of
+          this file, paste raw Markdown between the markers below AND flip
+          the compiled payload in <head> to
+          window.MDHTML_COMPILED = { "v": 1, "profile": "app", "docRole": "authored" }
+          so the document is treated as an authored compilation — an
+          authored compiled document takes precedence over an incoming
+          Boot API url, while this default document is only a fallback.
+          Any literal closing script tag inside the text MUST be escaped
+          as "<\/script" — the app's Source.escapeEmbed() does this
+          automatically for export paths. Application exports embed the
+          document inside window.MDHTML_COMPILED instead of this slot.
         -->
         <script id="markdown-source" type="text/markdown">__WB_INLINE_DOC_DEFAULT__</script>
 

@@ -396,6 +396,56 @@
             }).catch(fail);
         },
 
+        /* Headless fetch for the Web Boot API's url parameter (1.9.6): the
+           same bounded pipeline and the same validation as the dialog —
+           no dialog state, no busy flags. Resolves with the prepared text
+           source; rejects with a classified error the caller announces. */
+        fetchRemote: function (url, context) {
+            var parsed = OpenUrl.parse(url);
+            if (parsed.error) return Promise.reject(new Error(parsed.error));
+            if (typeof window.fetch !== "function" &&
+                typeof XMLHttpRequest !== "function")
+                return Promise.reject(new Error("Fetching isn't available in this browser"));
+
+            var request;
+            if (typeof window.fetch === "function" &&
+                typeof window.ReadableStream === "function" &&
+                typeof TextDecoder === "function" &&
+                typeof AbortController === "function") {
+                var fetchPromise;
+                try {
+                    fetchPromise = window.fetch(url, {
+                        credentials: "omit",
+                        signal: context && context.signal,
+                    });
+                } catch (fetchError) {
+                    fetchPromise = Promise.reject(fetchError);
+                }
+                request = Promise.resolve(fetchPromise).then(function (response) {
+                    if (!response.ok) {
+                        try { if (response.body) Promise.resolve(response.body.cancel()).catch(function () {}); } catch (e) {}
+                        throw new Error("Couldn't load the file — the server returned " + response.status);
+                    }
+                    var type = response.headers && response.headers.get ? response.headers.get("content-type") || "" : "";
+                    return OpenUrl.readResponseText(response, context).then(function (result) {
+                        return { text: result.text, type: type };
+                    });
+                });
+            } else {
+                request = OpenUrl.readWithXHR(url, context);
+            }
+
+            return Promise.resolve(request).then(function (result) {
+                var text = String(result.text == null ? "" : result.text);
+                if (!text.trim()) throw new Error("That url returned an empty file");
+                if (/text\/html/i.test(result.type || "") && /^\s*(<!doctype|<html)/i.test(text))
+                    throw new Error("That url returned an HTML page, not a Markdown file");
+                if (text.indexOf("\u0000") !== -1)
+                    throw new Error("That looks like a binary file, not Markdown");
+                return text;
+            });
+        },
+
         state: function () {
             return { open: OpenUrl.open, busy: OpenUrl.busy, activeOperation: OpenUrl.activeContext ? OpenUrl.activeContext.id : null };
         },

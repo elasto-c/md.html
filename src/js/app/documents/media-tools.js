@@ -42,14 +42,11 @@
     const MediaTools = {
         stripEnabled: false,
 
+        /* Session-only import setting (1.9.6): "Remove media urls"
+           (Import Settings) is a GUI state for the current session —
+           default false, never persisted to browser storage. */
         init: function () {
-            MediaTools.stripEnabled =
-                Storage.getJSON("stripMedia", false) === true;
-            /* The embedding feature is gone; its persisted switch is
-               deleted, not kept hidden (remove, don't hide). */
-            try {
-                localStorage.removeItem(LS_PREFIX + "embedMedia");
-            } catch (e) {}
+            MediaTools.stripEnabled = false;
         },
 
         state: function () {
@@ -58,7 +55,7 @@
 
         setStrip: function (on) {
             MediaTools.stripEnabled = !!on;
-            return Storage.setJSON("stripMedia", MediaTools.stripEnabled);
+            return true;
         },
 
         prepare: function (md) {

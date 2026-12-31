@@ -59,10 +59,12 @@
             return v;
         },
 
-        /* Strict mode (R20) strips raw HTML from the source *before* parsing,
-           so markdown-generated structure (headings, lists, tables, task
-           checkboxes) always survives; the default allow-list still
-           sanitises whatever remains afterwards. */
+        /* Raw HTML policy (1.9.6): "remove" strips author-supplied raw
+           HTML from the source *before* parsing, so markdown-generated
+           structure (headings, lists, tables, task checkboxes) always
+           survives; the default sanitiser still cleans whatever remains
+           afterwards. Markdown-renderer and application HTML are never
+           touched by this pass. */
         stripRawHtml: function (md) {
             var text = String(md == null ? "" : md);
             /* Use the same CommonMark code-context scanner as media stripping.
@@ -168,7 +170,7 @@
         render: function (md, strictHtml) {
             var split = this.splitFrontmatter(md);
             var body = split.body;
-            if (strictHtml === "strip") body = Parser.stripRawHtml(body);
+            if (strictHtml === "remove") body = Parser.stripRawHtml(body);
             var raw = marked.parse(body);
             /* Canonical pipeline: parse -> sanitise -> enhance. Enhancement
                runs in string space so every consumer gets identical output. */

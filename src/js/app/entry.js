@@ -19,8 +19,10 @@
         onGlobalError(e.reason);
     });
 
-    /* Public test hook for the verification harness (corpus runner) */
-    window.MDWebbook = {
+    /* Public test hook for the verification harness (corpus runner).
+       md.html 1.9.6: the interface is window.MDHtml — the project's own
+       name; the historical MDWebbook spelling is retired with the rename. */
+    window.MDHtml = {
         version: APP_VERSION,
         render: function (md, opts) {
             return Parser.render(md, opts && opts.strict);
@@ -54,7 +56,14 @@
                     App.toggleMore();
                 return App.showMoreView(view || "home");
             },
-            back: function () { return App.showMoreView("home"); },
+            back: function () {
+                return App.showMoreView(
+                    App.menuView === "import-settings" ||
+                        App.menuView === "export-settings"
+                        ? "file"
+                        : "home",
+                );
+            },
             close: function () { App.closePopovers(true); },
             state: function () {
                 return {
@@ -75,12 +84,65 @@
                         App.resetToolbarScroll(window.scrollY || 0);
                         if (Settings.get("autoHide") === "off") App.setToolbarHidden(false);
                     }
-                    if (!Settings.lastPersisted) App.notifyPersistenceFailure();
                 }
                 return ok;
             },
             all: function () {
                 return Settings.getAll();
+            },
+        },
+        config: {
+            /* Verification hooks for the 1.9.6 configuration model. */
+            profile: function () { return Config.profile; },
+            mode: function () { return Config.resolveMode(); },
+            resolveMode: function (fm) { return Config.resolveMode(fm); },
+            parseFragment: function (hash) { return Config.parseFragment(hash); },
+            fromFrontmatter: function (meta) { return Config.fromFrontmatter(meta); },
+            resolveView: function (fm) { return Config.resolveView(fm); },
+            resolveExport: function (fm) { return Config.resolveExport(fm); },
+            resolvePrint: function (fm) { return Config.resolvePrint(fm); },
+            documentPlan: function () { return Config.documentPlan(); },
+            compiled: function () { return Config.compiled; },
+            boot: function () { return Config.boot; },
+            warnings: function () { return Config.bootWarnings(); },
+            setGuiView: function (key, value) {
+                if (value === null) delete Config.gui.view[key];
+                else Config.gui.view[key] = value;
+                Settings.resync(Config.fm);
+                App.syncSettingsUi();
+                return Settings.get(key);
+            },
+            setGuiExport: function (key, value) {
+                if (value === null) delete Config.gui.export[key];
+                else Config.gui.export[key] = value;
+                App.syncImportExportUi();
+                return Config.resolveExportKey(key);
+            },
+        },
+        exportSettings: {
+            frontmatter: function () {
+                return Config.resolveExportKey("frontmatter");
+            },
+            fileMenu: function () {
+                return Config.resolveExportKey("fileMenu");
+            },
+            setFrontmatter: function (v) {
+                Config.gui.export.frontmatter = !!v;
+                App.syncImportExportUi();
+                return Config.resolveExportKey("frontmatter");
+            },
+            setFileMenu: function (v) {
+                Config.gui.export.fileMenu = !!v;
+                App.syncImportExportUi();
+                return Config.resolveExportKey("fileMenu");
+            },
+            removeMediaUrls: function () {
+                return MediaTools.stripEnabled;
+            },
+            setRemoveMediaUrls: function (v) {
+                MediaTools.setStrip(!!v);
+                App.syncImportExportUi();
+                return MediaTools.stripEnabled;
             },
         },
         find: {
@@ -185,18 +247,6 @@
             build: function () {
                 return Publication.build(App.current);
             },
-            includeMenu: function () {
-                return App.current
-                    ? Publication.includeMenu(App.current.id)
-                    : null;
-            },
-            setIncludeMenu: function (v) {
-                if (!App.current) return false;
-                var saved = DocPref.set(App.current.id, "pubMenu", !!v);
-                App.syncPubMenuUi();
-                if (!saved) App.notifyPersistenceFailure();
-                return saved;
-            },
         },
         metaDialog: {
             open: function () {
@@ -257,11 +307,14 @@
         },
         testing: {
             stripRawHtml: function (md) { return Parser.stripRawHtml(md); },
-            docPrefGet: function (key, fallback) {
-                return App.current ? DocPref.get(App.current.id, key, fallback) : fallback;
+            sessionGet: function (key, fallback) {
+                return App.current ? Session.get(App.current.id, key, fallback) : fallback;
             },
-            settingsPersisted: function () { return !!Settings.lastPersisted; },
-            storageAvailable: function () { return !!Storage.available; },
+            sessionSet: function (key, value) {
+                if (!App.current) return false;
+                return Session.set(App.current.id, key, value);
+            },
+            autoPrintDone: function () { return !!App._autoPrinted; },
             settleTables: function (root) { Enhancer.settleTables(root || App.dom.content); },
             updateTableAffordance: function (scroller) { return Enhancer.updateTableAffordance(scroller); },
             /* 1.9.4 focused verification: the URL importer's pure parser
@@ -293,7 +346,6 @@
             tablesReset: function () { Tables.reset(); },
             toast: function (message, isError, options) { return UI.toast(message, isError, options); },
             toastDismiss: function () { UI.dismissToast(); },
-            persistenceWarning: function () { App.notifyPersistenceFailure(); },
             toastState: function () {
                 var toast = $("toast");
                 var dismiss = $("toast-dismiss");
@@ -314,7 +366,8 @@
             return Exporter.downloadName();
         },
         /* The Markdown-out bytes (source + effective-metadata block) that
-           Download .md writes and Copy Markdown places on the clipboard. */
+           Raw markdown (.md) writes and Copy as markdown places on the
+           clipboard — subject to the frontmatter export setting. */
         markdownExport: function () {
             return Exporter.markdownExport();
         },
@@ -333,9 +386,8 @@
                 return MediaTools.stripEnabled;
             },
             setStrip: function (v) {
-                var saved = MediaTools.setStrip(!!v);
-                App.syncStripUi();
-                if (!saved) App.notifyPersistenceFailure();
+                MediaTools.setStrip(!!v);
+                App.syncImportExportUi();
                 return MediaTools.stripEnabled;
             },
             state: function () {
@@ -354,9 +406,6 @@
                     ),
                 };
             },
-        },
-        purgeLegacyPrefs: function () {
-            App.purgeLegacyStrictPrefs();
         },
         buildStandaloneHTML: function () {
             return Exporter.buildStandalone(App.current);

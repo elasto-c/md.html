@@ -3,17 +3,16 @@
  */
 
 /*
- * Markdown Webbook application runtime.
+ * md.html application runtime.
  * The following files are ordered source modules, not browser-loaded ES modules.
  * build.js concatenates them into this one private IIFE so the distributed HTML
  * keeps one inline application script, no runtime module requests, and no new
- * browser globals beyond the established MDWebbook / MDWB_* interfaces.
+ * browser globals beyond the established MDHtml / MDHTML_* interfaces.
  */
 (function () {
     "use strict";
 
-    var APP_VERSION = "1.9.5";
-    var LS_PREFIX = "mdwb:";
+    var APP_VERSION = "1.9.6";
     /* Device-class boundary shared with the toc-sidebar media query
        (1.9.3): at or below 1024px the drawer becomes a full-width sheet,
        so the scrim, drawer auto-close and scrollspy behaviours follow
