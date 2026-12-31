@@ -32,7 +32,7 @@ jobs:
       - name: Verify the committed artifact is reproducible
         run: |
           git diff --exit-code --stat -- dist/ \
-            || (echo "::error::dist/markdown_webbook.html does not match the sources — run 'node build.js' and commit the result" && exit 1)
+            || (echo "::error::dist/new.app.md.html does not match the sources — run 'node build.js' and commit the result" && exit 1)
 
       - name: Run jsdom, source and documentation verification
         run: npm run verify
@@ -40,5 +40,5 @@ jobs:
       - name: Upload the canonical built artifact
         uses: actions/upload-artifact@v4
         with:
-          name: markdown_webbook-${{ github.sha }}
-          path: dist/markdown_webbook.html
+          name: md-html-${{ github.sha }}
+          path: dist/new.app.md.html

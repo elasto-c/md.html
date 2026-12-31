@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for considering a change to Markdown Webbook. The project is a local-first Markdown reader and publisher whose distributed application must remain one standalone HTML file.
+Thank you for considering a change to md.html. The project is a local-first Markdown reader and publisher whose distributed application must remain one standalone HTML file.
 
 ## Where changes belong
 
@@ -45,7 +45,7 @@ python tools/browser_compat.py --engine all --mode both --require-file
 
 Playwright WebKit is not a claim of branded Safari testing. See [Development](docs/DEVELOPMENT.md) for file-origin reporting, release packaging, checksums and the product-claims checklist.
 
-If a change affects the source/build contract, verify that two consecutive builds are byte-identical and that the committed `dist/markdown_webbook.html` is updated. Preserve the security boundary for untrusted Markdown, the existing `mdwb:` storage keys, `window.MDWebbook`, publication/embedded-document flags, `file://` behaviour and single-file distribution.
+If a change affects the source/build contract, verify that two consecutive builds are byte-identical and that the committed `dist/new.app.md.html` is updated. Preserve the security boundary for untrusted Markdown, the session-only state model (browser persistence is retired), the `window.MDHtml` interface, the `window.MDHTML_COMPILED` payload contract, `file://` behaviour and single-file distribution.
 
 ## Documentation
 
