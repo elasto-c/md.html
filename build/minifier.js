@@ -1,5 +1,5 @@
 /*
- * Markdown Webbook — bespoke build-time minifier (1.9.4 R2).
+ * md.html — bespoke build-time minifier (1.9.4 R2).
  *
  * A small in-house implementation with one job: remove comments and
  * insignificant whitespace from the KNOWN compactable regions of the
