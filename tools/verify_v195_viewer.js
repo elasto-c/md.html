@@ -39,7 +39,7 @@ const { JSDOM } = require("jsdom");
 
 const ROOT = path.resolve(__dirname, "..");
 const read = (file) => fs.readFileSync(path.join(ROOT, file), "utf8");
-const html = read("dist/new.app.md.html");
+const html = read("dist/index.html");
 const panelsCss = read("src/styles/panels.css");
 const chromeCss = read("src/styles/chrome.css");
 const statesCss = read("src/styles/states.css");

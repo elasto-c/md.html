@@ -1,6 +1,6 @@
 /*
  * R8 verification harness — runs the 44-construct corpus PLUS integration,
- * security, P1 and P2 checks against the BUILT dist/new.app.md.html by
+ * security, P1 and P2 checks against the BUILT dist/index.html by
  * executing it inside jsdom (real marked + real DOMPurify + real app
  * pipeline). Expectations are CommonMark/GFM-correct behaviour (audit
  * Appendix A).
@@ -38,7 +38,7 @@ const path = require("path");
 const { JSDOM, VirtualConsole } = require("jsdom");
 
 /* Portable: verify the artifact assembled into dist/ one level above. */
-const FILE = path.join(__dirname, "..", "dist", "new.app.md.html");
+const FILE = path.join(__dirname, "..", "dist", "index.html");
 const html = fs.readFileSync(FILE, "utf8");
 
 const jsdomNoise = [];
@@ -2913,7 +2913,7 @@ setTimeout(() => {
   /* ------------------------------ report ---------------------------- */
   function report() {
   let pass = 0, fail = 0, crash = 0;
-  console.log("# P0+P1 verification harness — built new.app.md.html in jsdom\n");
+  console.log("# P0+P1 verification harness — built dist/index.html in jsdom\n");
   for (const r of results) {
     if (r.verdict === "PASS") pass++;
     else if (r.verdict === "FAIL") fail++;

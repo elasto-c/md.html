@@ -10,7 +10,7 @@ import os
 from playwright.sync_api import sync_playwright
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ARTIFACT = os.path.abspath(os.path.join(HERE, "..", "dist", "new.app.md.html"))
+ARTIFACT = os.path.abspath(os.path.join(HERE, "..", "dist", "index.html"))
 FILE = "file://" + ARTIFACT
 with open(ARTIFACT, "rb") as f:
     ARTIFACT_HTML = f.read().decode("utf-8")

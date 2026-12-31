@@ -26,7 +26,7 @@ const path = require("node:path");
 
 const { JSDOM, VirtualConsole } = require("jsdom");
 const ROOT = path.resolve(__dirname, "..");
-const html = fs.readFileSync(path.join(ROOT, "dist", "new.app.md.html"), "utf8");
+const html = fs.readFileSync(path.join(ROOT, "dist", "index.html"), "utf8");
 const read = (file) => fs.readFileSync(path.join(ROOT, file), "utf8");
 const virtualConsole = new VirtualConsole();
 const jsdomErrors = [];
@@ -124,8 +124,8 @@ function setSetting(key, value) {
 (async () => {
     await wait(160);
     const W = window.MDHtml;
-    if (!W || W.version !== "1.9.6") {
-        console.error("FATAL: expected md.html 1.9.6", W && W.version, jsdomErrors.slice(0, 4));
+    if (!W || W.version !== "1.9.7") {
+        console.error("FATAL: expected md.html 1.9.7", W && W.version, jsdomErrors.slice(0, 4));
         process.exitCode = 1;
         dom.window.close();
         return;
@@ -423,7 +423,7 @@ function setSetting(key, value) {
         const boot = read("src/js/boot.js");
         const bindings = read("src/js/app/ui/event-bindings.js");
         const chrome = read("src/styles/chrome.css");
-        const artifact = read("dist/new.app.md.html");
+        const artifact = read("dist/index.html");
         /* Every @media in the artifact must be the drawer's ≤1024px
            device branch or, since 1.9.5, the media viewer's own device
            branches (a 1:1 Gallery Mode port: hover-capable pointers show

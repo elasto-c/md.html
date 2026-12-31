@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Cross-engine smoke validation of the exact standalone md.html artifact.
 
-The primary modes always navigate the real dist/new.app.md.html bytes:
+The primary modes always navigate the real dist/index.html bytes:
   python tools/browser_compat.py --engine chromium --mode both
   python tools/browser_compat.py --engine all --mode both --require-file
   python tools/browser_compat.py --engine chromium --mode memory  # diagnostic only
@@ -25,8 +25,8 @@ from urllib.parse import urlparse
 from playwright.sync_api import Browser, BrowserType, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-ARTIFACT = ROOT / "dist" / "new.app.md.html"
-EXPECTED_VERSION = "1.9.6"
+ARTIFACT = ROOT / "dist" / "index.html"
+EXPECTED_VERSION = "1.9.7"
 PNG = (
     b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
     b"\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\nIDATx\x9cc\x00\x01"
@@ -56,7 +56,7 @@ class FixtureHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlparse(self.path).path
-        if path == "/new.app.md.html":
+        if path == "/index.html":
             body, content_type = self.artifact, "text/html; charset=utf-8"
         elif path in ("/fixtures/book.md", "/fixtures/book"):
             body = (
@@ -742,7 +742,7 @@ def main():
                     try:
                         p_count, f_count, s_count, _ = smoke_mode(
                             browser, engine, mode, file_url,
-                            origin + "/new.app.md.html", origin, server,
+                            origin + "/index.html", origin, server,
                             artifact,
                         )
                         total_passed += p_count
@@ -760,7 +760,7 @@ def main():
                             continue
                     if not args.skip_storage_denial:
                         d_pass, d_fail = denied_storage_check(
-                            browser, engine, mode, file_url, origin + "/new.app.md.html", artifact
+                            browser, engine, mode, file_url, origin + "/index.html", artifact
                         )
                         total_passed += d_pass
                         total_failed += d_fail
@@ -768,7 +768,7 @@ def main():
                         total_skipped += 3
                         print(f"[SKIP] {engine}/{mode} startup storage-denial checks disabled by option", flush=True)
                     q_pass, q_fail, q_skip = quota_failure_check(
-                        browser, engine, mode, file_url, origin + "/new.app.md.html", artifact
+                        browser, engine, mode, file_url, origin + "/index.html", artifact
                     )
                     total_passed += q_pass
                     total_failed += q_fail

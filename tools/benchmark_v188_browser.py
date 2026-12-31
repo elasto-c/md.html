@@ -9,7 +9,7 @@ import os
 from playwright.sync_api import sync_playwright
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-ARTIFACT = os.path.join(ROOT, "dist", "new.app.md.html")
+ARTIFACT = os.path.join(ROOT, "dist", "index.html")
 FILE = "file://" + ARTIFACT
 HTML = open(ARTIFACT, "r", encoding="utf-8").read()
 BOOTSTRAP = """<script>(() => {

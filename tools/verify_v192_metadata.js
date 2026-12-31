@@ -25,7 +25,7 @@ const path = require("node:path");
 
 const { JSDOM, VirtualConsole } = require("jsdom");
 const html = fs.readFileSync(
-    path.join(__dirname, "..", "dist", "new.app.md.html"),
+    path.join(__dirname, "..", "dist", "index.html"),
     "utf8",
 );
 const virtualConsole = new VirtualConsole();
@@ -82,8 +82,8 @@ const toastText = () => document.getElementById("toast-message").textContent;
 (async () => {
     await wait(180);
     const W = window.MDHtml;
-    if (!W || W.version !== "1.9.6") {
-        console.error("FATAL: expected md.html 1.9.6", W && W.version, jsdomErrors.slice(0, 4));
+    if (!W || W.version !== "1.9.7") {
+        console.error("FATAL: expected md.html 1.9.7", W && W.version, jsdomErrors.slice(0, 4));
         process.exitCode = 1;
         dom.window.close();
         return;

@@ -25,7 +25,7 @@ const path = require("path");
 })();
 
 const { JSDOM, VirtualConsole } = require("jsdom");
-const html = fs.readFileSync(path.join(__dirname, "..", "dist", "new.app.md.html"), "utf8");
+const html = fs.readFileSync(path.join(__dirname, "..", "dist", "index.html"), "utf8");
 const vc = new VirtualConsole();
 const noise = [];
 vc.on("jsdomError", (error) => {
@@ -73,7 +73,7 @@ const mdResponse = (text) => ({
 (async () => {
   await wait(180);
   const W = window.MDHtml;
-  if (!W || W.version !== "1.9.6") {
+  if (!W || W.version !== "1.9.7") {
     console.error("FATAL: v1.9.4 application failed to boot", W && W.version, noise.slice(0, 4));
     process.exitCode = 1;
     return;

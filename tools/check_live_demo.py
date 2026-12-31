@@ -5,7 +5,7 @@ import re
 import sys
 import urllib.request
 
-DEFAULT_URL = "https://elasto-c.github.io/md.html/dist/new.app.md.html"
+DEFAULT_URL = "https://elasto-c.github.io/md.html/dist/index.html"
 VERSION_RE = re.compile(rb'\bAPP_VERSION\s*=\s*["\']([^"\']+)["\']')
 
 

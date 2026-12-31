@@ -16,7 +16,7 @@
  *   6. Export artifacts — .app.md.html / .md.html behaviours.
  *   7. Project identity — md.html.
  *
- * The stage loads the BUILT dist/new.app.md.html in jsdom (real app
+ * The stage loads the BUILT dist/index.html in jsdom (real app
  * pipeline) and drives it through the public window.MDHtml interface.
  */
 "use strict";
@@ -26,7 +26,7 @@ const path = require("path");
 const { JSDOM, VirtualConsole } = require("jsdom");
 
 const ROOT = path.resolve(__dirname, "..");
-const FILE = path.join(ROOT, "dist", "new.app.md.html");
+const FILE = path.join(ROOT, "dist", "index.html");
 const html = fs.readFileSync(FILE, "utf8");
 const results = [];
 const pending = [];
@@ -113,10 +113,10 @@ check("V16-BOOT", "the built artifact boots cleanly with the MDHtml interface", 
   return (async () => {
     await wait(200);
     const W = primary.window.MDHtml;
-    return W && W.version === "1.9.6" &&
+    return W && W.version === "1.9.7" &&
       primary.window.document.getElementById("content").children.length > 0 &&
       primary.noise.length === 0
-      ? ok("version 1.9.6, default document rendered, zero jsdom errors")
+      ? ok("version 1.9.7, default document rendered, zero jsdom errors")
       : bad("W=" + !!W + " noise=" + JSON.stringify(primary.noise.slice(0, 3)));
   })();
 });
@@ -724,11 +724,11 @@ check("V16-ID1", "project identity: md.html names, new dist output, MDHtml inter
   const runtime = fs.readFileSync(path.join(ROOT, "src/js/app/index.js"), "utf8");
   const readme = fs.readFileSync(path.join(ROOT, "README.md"), "utf8");
   const build = fs.readFileSync(path.join(ROOT, "build.js"), "utf8");
-  return pkg.name === "md.html" && pkg.version === "1.9.6" &&
+  return pkg.name === "md.html" && pkg.version === "1.9.7" &&
     /md\.html application runtime/.test(runtime) &&
     !fs.existsSync(path.join(ROOT, "dist/markdown_webbook.html")) &&
     fs.existsSync(FILE) &&
-    build.indexOf("dist/new.app.md.html") !== -1 &&
+    build.indexOf("dist/index.html") !== -1 &&
     html.indexOf("window.MDHtml = {") !== -1 &&
     readme.indexOf("# md.html") === 0
     ? ok("package, runtime, build and interface all renamed")
@@ -745,9 +745,9 @@ check("V16-ID2", "no current 'Markdown Webbook' branding in the application surf
   const meta = primary.window.MDHtml;
   meta.openMarkdown("# Generator Probe");
   const pub = meta.publication.build();
-  const generator = /name="generator" content="md\.html 1\.9\.6"/.test(pub);
+  const generator = /name="generator" content="md\.html 1\.9\.7"/.test(pub);
   return !branded && generator
-    ? ok("chrome reads md.html; generator tag reads md.html 1.9.6")
+    ? ok("chrome reads md.html; generator tag reads md.html 1.9.7")
     : bad("branded=" + branded + " generator=" + generator);
 });
 
@@ -755,7 +755,7 @@ check("V16-ID2", "no current 'Markdown Webbook' branding in the application surf
 
 setTimeout(() => {
   Promise.all(pending).then(() => {
-  process.stdout.write("\n# v1.9.6 configuration verification — built dist/new.app.md.html in jsdom\n\n");
+  process.stdout.write("\n# v1.9.6 configuration verification — built dist/index.html in jsdom\n\n");
   for (const r of results)
     process.stdout.write(`[${r.verdict}] ${r.id} ${r.label}${r.note ? " — " + r.note : ""}\n`);
   const failed = results.filter((r) => r.verdict !== "PASS");

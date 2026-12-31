@@ -34,7 +34,7 @@ const { JSDOM, VirtualConsole } = require("jsdom");
 
 const ROOT = path.resolve(__dirname, "..");
 const read = (file) => fs.readFileSync(path.join(ROOT, file), "utf8");
-const html = read("dist/new.app.md.html");
+const html = read("dist/index.html");
 const Minify = require(path.join(ROOT, "build", "minifier.js"));
 const results = [];
 
@@ -227,7 +227,7 @@ check("D1", "repeated builds are byte-identical to the committed artifact", () =
     });
     const a = fs.readFileSync(tmp(1));
     const b = fs.readFileSync(tmp(2));
-    const committed = fs.readFileSync(path.join(ROOT, "dist", "new.app.md.html"));
+    const committed = fs.readFileSync(path.join(ROOT, "dist", "index.html"));
     fs.unlinkSync(tmp(1));
     fs.unlinkSync(tmp(2));
     return assert(

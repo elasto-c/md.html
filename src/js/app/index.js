@@ -12,7 +12,7 @@
 (function () {
     "use strict";
 
-    var APP_VERSION = "1.9.6";
+    var APP_VERSION = "1.9.7";
     /* Device-class boundary shared with the toc-sidebar media query
        (1.9.3): at or below 1024px the drawer becomes a full-width sheet,
        so the scrim, drawer auto-close and scrollspy behaviours follow

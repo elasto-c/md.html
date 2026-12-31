@@ -3,7 +3,7 @@ import os
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-html_path = ROOT / "dist" / "new.app.md.html"
+html_path = ROOT / "dist" / "index.html"
 checks = []
 errors = []
 

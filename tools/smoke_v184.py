@@ -8,7 +8,7 @@ import json
 from playwright.sync_api import sync_playwright
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FILE = "file://" + os.path.join(HERE, os.pardir, "dist", "new.app.md.html")
+FILE = "file://" + os.path.join(HERE, os.pardir, "dist", "index.html")
 fails = []
 notes = []
 errors = []

@@ -14,7 +14,7 @@ import sys
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-ARTIFACT = ROOT / "dist" / "new.app.md.html"
+ARTIFACT = ROOT / "dist" / "index.html"
 if not ARTIFACT.is_file():
     raise SystemExit(f"Build the canonical artifact first: {ARTIFACT}")
 
@@ -996,7 +996,7 @@ with sync_playwright() as playwright:
 
     # Minified build (1.9.4): no token leftovers, no raw <!-- anywhere
     # (the containment contract), and a compact artifact.
-    artifact_text = (ROOT / "dist" / "new.app.md.html").read_text(encoding="utf-8")
+    artifact_text = (ROOT / "dist" / "index.html").read_text(encoding="utf-8")
     # 1.9.6: the configuration model (core/config.js), the session store
     # and the settings menus grew the artifact past the old 400 KB guard;
     # the ceiling tracks the compact build, not a fixed product size.
