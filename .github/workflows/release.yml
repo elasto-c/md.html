@@ -52,12 +52,12 @@ jobs:
 
       - name: Verify release checksum
         working-directory: release-assets
-        run: sha256sum --check markdown-webbook-*.html.sha256
+        run: sha256sum --check md.html-*.html.sha256
 
       - name: Upload release assets for the publish job
         uses: actions/upload-artifact@v4
         with:
-          name: markdown-webbook-release-assets
+          name: md-html-release-assets
           path: release-assets/*
           if-no-files-found: error
 
@@ -71,7 +71,7 @@ jobs:
       - name: Download verified standalone assets
         uses: actions/download-artifact@v4
         with:
-          name: markdown-webbook-release-assets
+          name: md-html-release-assets
           path: release-assets
 
       # Release policy: every automated release is a DRAFT. The workflow
@@ -88,6 +88,6 @@ jobs:
             --repo "${GITHUB_REPOSITORY}" \
             --verify-tag \
             --draft \
-            --title "Markdown Webbook ${GITHUB_REF_NAME}" \
+            --title "md.html ${GITHUB_REF_NAME}" \
             --generate-notes
           echo "::notice::Draft release ${GITHUB_REF_NAME} staged with verified assets. A maintainer must review and publish it from the GitHub Releases page — this workflow never publishes a release."
