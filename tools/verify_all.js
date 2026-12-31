@@ -22,6 +22,7 @@ const STAGES = [
   ["v1.9.4 reliability, output and finishing", "verify_v194_quality.js"],
   ["v1.9.5 viewer, motion and finishing", "verify_v195_viewer.js"],
   ["v1.9.6 configuration, modes and artifacts", "verify_v196_config.js"],
+  ["v1.9.7 default-document parity, naming and organisation", "verify_v197_index.js"],
   ["documentation and product claims", "verify_docs.js"],
 ];
 
