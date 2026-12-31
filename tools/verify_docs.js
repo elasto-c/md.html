@@ -23,7 +23,7 @@ const architecture = read("docs/ARCHITECTURE.md");
 const development = read("docs/DEVELOPMENT.md");
 const sample = read("src/content/default-document.md");
 const changelog = read("CHANGELOG.md");
-const distribution = read("dist/new.app.md.html");
+const distribution = read("dist/index.html");
 const ciWorkflow = read(".github/workflows/ci.yml");
 const browserWorkflow = read(".github/workflows/browser-compatibility.yml");
 const releaseWorkflow = read(".github/workflows/release.yml");
@@ -67,7 +67,7 @@ check("README current version agrees with source",
     readme.includes(`**Current version: ${pkg.version}**`));
 check("retained regression suites validate and label the current release",
     verifySource.includes("v1.9.3 regression (retained v1.8.8 source preprocessing)") &&
-    verifyUi.includes('W.version !== "1.9.6"') &&
+    verifyUi.includes('W.version !== "1.9.7"') &&
     verifyUi.includes("v1.9.3 regression (retained v1.8.9 UI corpus)"));
 check("committed standalone carries the current runtime version",
     distribution.includes(`APP_VERSION = "${pkg.version}"`));
@@ -75,6 +75,7 @@ const requiredVerifyStages = [
     "verify_v188_source.js", "verify_refactor.js", "verify_v189_ui.js",
     "verify_v191_navigation.js", "verify_v192_metadata.js", "verify_v193_toolbar.js",
     "verify_v194_quality.js", "verify_v195_viewer.js", "verify_v196_config.js",
+    "verify_v197_index.js",
     "verify_docs.js",
 ];
 const stagePositions = requiredVerifyStages.map((stage) => verifyRunner.indexOf(stage));
@@ -167,15 +168,16 @@ check("documentation includes the source-claim release checklist",
     hasAll(development, ["Markdown and formats", "URL import", "Media policy", "Configuration and session state", "Browser/file-origin claims", "Export and publication"]));
 check("README links to demo, releases and canonical source distribution under the md.html name",
     hasAll(readme, [
-        "https://elasto-c.github.io/md.html/dist/new.app.md.html",
+        "https://elasto-c.github.io/md.html/dist/index.html",
         "https://github.com/elasto-c/md.html/releases",
-        "https://raw.githubusercontent.com/elasto-c/md.html/main/dist/new.app.md.html",
+        "https://raw.githubusercontent.com/elasto-c/md.html/main/dist/index.html",
     ]));
-check("project identity is md.html with the planned mdhtml.online domain disclaimed",
+check("project identity is md.html with the registered mdhtml.online domain",
     pkg.name === "md.html" &&
     readme.startsWith("# md.html") &&
-    /mdhtml\.online/.test(readme) && /has not been purchased yet/i.test(readme) &&
-    /planned canonical project URL/i.test(readme) &&
+    /mdhtml\.online/.test(readme) && !/has not been purchased/i.test(readme) &&
+    /registered/i.test(readme) &&
+    /canonical project URL/i.test(readme) &&
     guide.includes("https://mdhtml.online/#mdhtml?url=") &&
     !/current (?:project|repository) name.*markdown-webbook/i.test(readme) &&
     changelog.includes("**md.html**"));
@@ -191,7 +193,7 @@ check("Playwright compatibility tooling is retained as an optional manual diagno
 check("release workflow validates, packages and stages only versioned checksummed assets",
     releaseWorkflow.includes("contents: write") && releaseWorkflow.includes('--repo "${GITHUB_REPOSITORY}"') &&
     releaseWorkflow.includes("--verify-tag") && releaseWorkflow.includes("package_release.js") &&
-    releasePackager.includes("md.html-v${version}.app.md.html") &&
+    releasePackager.includes("md.html-v${version}.index.html") &&
     releasePackager.includes("sha256") && releasePackager.includes('tag !== "v" + version'));
 check("release workflow always stages a draft release — publishing stays human",
     /gh release create[\s\S]*?--draft/.test(releaseWorkflow) &&
@@ -213,16 +215,48 @@ check("sample book documents current controls, not retired ones",
     sample.includes("Web Boot API") &&
     !sample.includes("Share") &&
     !sample.includes("Strip media on import"));
-check("historical changelog remains intact and the current v1.9.6 entry exists",
+check("historical changelog remains intact and the current v1.9.7 entry exists",
+    changelog.includes("| 1.9.7 |") &&
     changelog.includes("| 1.9.6 |") &&
     changelog.includes("| 1.9.5 |") && changelog.includes("| 1.9.3 |") && changelog.includes("| 1.9.2 |") && changelog.includes("| 1.9.1 |") &&
     changelog.includes("| 1.9.0 |") && changelog.includes("1.8.8") && changelog.includes("AST-driven") &&
     /Browser persistence is retired/.test(changelog.slice(0, changelog.indexOf("| 1.9.5 |"))) &&
     /unified toolbar/i.test(changelog.slice(changelog.indexOf("| 1.9.3 |"), changelog.indexOf("| 1.9.2 |"))));
 
+check("prose lives in the one docs tree: reports relocated, api references and spec present",
+    (() => {
+        const rootReports = fs.readdirSync(ROOT).filter((name) => /-report\.md$/i.test(name));
+        const reportsDir = path.join(ROOT, "docs", "reports");
+        const apiDir = path.join(ROOT, "docs", "api");
+        return rootReports.length === 0 &&
+            fs.existsSync(path.join(reportsDir, "md.html-v1.9.6-implementation-report.md")) &&
+            fs.readdirSync(reportsDir).length >= 12 &&
+            fs.existsSync(path.join(apiDir, "boot-api.md")) &&
+            fs.existsSync(path.join(apiDir, "config-precedence.md")) &&
+            fs.existsSync(path.join(apiDir, "cli.md")) &&
+            fs.existsSync(path.join(ROOT, "docs", "spec", "v1.9.7.md")) &&
+            guide.includes("api/config-precedence.md") && guide.includes("api/boot-api.md") &&
+            development.includes("docs/reports/");
+    })());
+
+check("the AI-agent surface is documented and pinned",
+    (() => {
+        const agents = read("AGENTS.md");
+        const llms = read("worker/public/llms.txt");
+        return fs.existsSync(path.join(ROOT, "cli", "cmd", "mdhtml", "main.go")) &&
+            fs.existsSync(path.join(ROOT, "mcp", "src", "index.ts")) &&
+            fs.existsSync(path.join(ROOT, "skills", "mdhtml-author", "SKILL.md")) &&
+            fs.existsSync(path.join(ROOT, "tests", "golden", "README.md")) &&
+            agents.includes("dist/index.html") && agents.includes("--draft") &&
+            llms.includes("https://mdhtml.online/docs/USER_GUIDE.md") &&
+            readme.includes("AGENTS.md");
+    })());
+
 const docs = [
-    "README.md", "CHANGELOG.md", "CONTRIBUTING.md",
+    "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "AGENTS.md",
     "docs/USER_GUIDE.md", "docs/ARCHITECTURE.md", "docs/DEVELOPMENT.md",
+    "docs/api/boot-api.md", "docs/api/config-precedence.md", "docs/api/cli.md",
+    "docs/spec/v1.9.7.md",
 ];
 let linkErrors = [];
 for (const rel of docs) {
