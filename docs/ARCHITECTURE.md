@@ -10,6 +10,7 @@ The application source fragments share one private IIFE scope. `src/js/app/index
 
 ```text
 md.html/
+├── AGENTS.md                     # AI-agent operating manual
 ├── README.md
 ├── CHANGELOG.md
 ├── CONTRIBUTING.md
@@ -20,11 +21,26 @@ md.html/
 ├── .github/workflows/ci.yml
 ├── .github/workflows/release.yml
 ├── dist/
-│   └── new.app.md.html
-├── docs/
+│   └── index.html                # committed canonical artifact
+├── docs/                         # the one prose tree
 │   ├── ARCHITECTURE.md
 │   ├── DEVELOPMENT.md
-│   └── USER_GUIDE.md
+│   ├── USER_GUIDE.md
+│   ├── api/                      # boot-api.md, config-precedence.md, cli.md
+│   ├── reports/                  # per-version implementation reports
+│   └── spec/                     # normative version specs
+├── tests/
+│   └── golden/                   # cross-transport parity fixtures (CLI contract)
+├── cli/                          # the mdhtml CLI (Go; scaffolded)
+│   ├── go.mod
+│   ├── cmd/mdhtml/main.go
+│   └── internal/{frontmatter,config,compile,strip,artifact,watch,serve,cli}/
+├── mcp/                          # MCP server (TypeScript; scaffolded)
+├── skills/                       # agent skill bundles (mdhtml-author)
+├── worker/                       # mdhtml.online Cloudflare Worker
+│   ├── wrangler.toml
+│   ├── src/index.js              # thin router: /mcp + 404s
+│   └── public/                   # llms.txt, robots.txt, favicon.ico
 ├── src/
 │   ├── index.html
 │   ├── content/default-document.md
@@ -69,8 +85,13 @@ md.html/
 │   └── vendor/
 ├── tools/
 │   ├── verify_refactor.js
-│   └── smoke_v*.py
+│   ├── verify_v*.js
+│   ├── smoke_v*.py
+│   ├── assemble_site.js
+│   └── package_release.js
 ```
+
+The application stays rooted at the repository top level — the committed artifact path, the Pages mirror and every verification pin depend on it. The newer subsystems arrive as self-contained satellites: `cli/` (own `go.mod`), `mcp/` (own `package.json`), `worker/` (own `wrangler.toml`) and `tests/golden/` — the parity fixtures shared by the application's export path and the CLI, deliberately owned by neither. All prose — guides, API references, specs and reports — lives under the one `docs/` tree, and `dist/` is the single output root: `dist/index.html` is committed; `dist/site/` (the assembled mdhtml.online payload, from `tools/assemble_site.js`) and `dist/cli/` (release binaries) are generated and gitignored.
 
 ## Module responsibilities and dependencies
 
@@ -135,7 +156,7 @@ Browser persistence is retired: the application does not persist document conten
 
 File picker, drag/drop, URL and clipboard imports all reach the document loading lifecycle. `MediaTools.prepare()` is the common pre-render source step; the **Remove media urls** setting (Import Settings, session-only, default off) is applied consistently before source is rendered. With it off, supported media references remain in the document and the browser may load those resources normally. With it on, supported Markdown and raw-HTML media constructs are removed before rendering while prose, links and protected code examples are retained. The rule is syntax-based rather than host-based, so supported relative/local-path media is removed as well.
 
-`Exporter` handles Markdown/text copying and downloads, the Full-version export and print. Markdown-bearing exports embed the effective document properties as a YAML front-matter block (title only when the user actually provided it — editor-saved or read from the file — with unmanaged keys such as `lang` carried over, and a property-less document byte-for-byte) unless the **Include markdown frontmatter** export setting is off, in which case they carry the body only; re-importing strips and restores the block through the existing front-matter parser. The print path renders no contents page: the document itself prints, `document.title` (kept in sync with the effective metadata title) becomes the PDF's Title in engines that embed it, and no code or claim concerns itself with native PDF bookmarks/outline — what a saved PDF contains beyond its pages is the browser print pipeline's decision. A print request from the Boot API (`print=1`), the compiled payload or a document's frontmatter `print: true` fires exactly once when a carrying document becomes ready, never on view updates (the `reloaded` origin marks in-place re-renders). A document favicon (metadata editor, byte-sniffed PNG/JPEG/WebP/ICO data URL ≤ 64 KiB) swaps the live tab icon from the shell's own default and rides both exports (the full-version snapshot's `link[rel=icon]` href swap; the publication replica's head pass). Polished motion (1.9.5): popovers and dialog surfaces reveal through eased keyframes and dismiss through one `UI.hideAnimated` primitive — a Web-Animations exit that always ends in a synchronous hide where animations cannot run (the jsdom harness), under reduced motion, or when superseded by a fresh open; the menu router records its direction of travel so the entering panel slides in from the side it came from (File → Import/Export Settings and back included, 1.9.6).
+`Exporter` handles Markdown/text copying and downloads, the Full-version export and print. Markdown-bearing exports embed the effective document properties as a YAML front-matter block (title only when the user actually provided it — editor-saved or read from the file — with unmanaged keys such as `lang` carried over, and a property-less document byte-for-byte) unless the **Include markdown frontmatter** export setting is off, in which case they carry the body only; re-importing strips and restores the block through the existing front-matter parser. Since 1.9.7 the setting — and frontmatter parsing itself — governs the compiled default document exactly like any other (its own front-matter block joins the metadata and configuration chains), and exporting the default document produces the canonical fresh-artifact names `new.app.md.html` / `new.md.html` (`Exporter.exportStem()`); every other document, including an authored compilation carrying the same book, keeps the title-derived name. The print path renders no contents page: the document itself prints, `document.title` (kept in sync with the effective metadata title) becomes the PDF's Title in engines that embed it, and no code or claim concerns itself with native PDF bookmarks/outline — what a saved PDF contains beyond its pages is the browser print pipeline's decision. A print request from the Boot API (`print=1`), the compiled payload or a document's frontmatter `print: true` fires exactly once when a carrying document becomes ready, never on view updates (the `reloaded` origin marks in-place re-renders). A document favicon (metadata editor, byte-sniffed PNG/JPEG/WebP/ICO data URL ≤ 64 KiB) swaps the live tab icon from the shell's own default and rides both exports (the full-version snapshot's `link[rel=icon]` href swap; the publication replica's head pass). Polished motion (1.9.5): popovers and dialog surfaces reveal through eased keyframes and dismiss through one `UI.hideAnimated` primitive — a Web-Animations exit that always ends in a synchronous hide where animations cannot run (the jsdom harness), under reduced motion, or when superseded by a fresh open; the menu router records its direction of travel so the entering panel slides in from the side it came from (File → Import/Export Settings and back included, 1.9.6).
 
 `Publication` builds the Publish version from the app's boot-time HTML snapshot: the compiled payload (`window.MDHTML_COMPILED` — publish profile, permanently publish mode, authored document, the exporter's view snapshot and the frontmatter export setting) replaces both the canonical configuration script and the default-document slot; the authoring surfaces are removed from the artifact (Edit route and panel, the metadata editing form, Edit button and dialog description, the Import group with its settings route, the Full-version export, the file-menu export setting, the empty-state import actions); reader-facing More/Search/View/Command/Shortcuts remain, **Document properties** becomes a direct, visible More item opening the read-only dialog, and the File menu — when the **Include FILE Menu in .md.html** export setting includes it — offers exactly the five reader export actions (Copy as markdown, Copy as rendered text, Raw markdown (.md), Publish version (.md.html), Print / save as PDF). An excluded File menu is removed from the artifact together with its panels. The publish ethos is enforced twice: statically by these removals and at runtime by mode resolution, which clamps a publish-profile artifact to publish mode no configuration source can elevate.
 
@@ -155,8 +176,8 @@ The browser therefore loads no application source modules, stylesheets or vendor
 | `src/content/default-document.md` | Initial welcome/sample document | Inserted into the embedded-document block after script-breakout checks. |
 | `src/vendor/marked.umd.js`, `purify.min.js` | Markdown parser and HTML sanitizer | Inlined as vendor script blocks. |
 | `src/js/app/**/*.js` | Ordered application source fragments | Concatenated into the one inline application `<script>` block and passed through containment escaping. |
-| `build.js` | Deterministic token assembler, minifier and validator | Writes `dist/new.app.md.html`; compacts the shell's structural whitespace, the CSS payload and the boot/app scripts through `build/minifier.js`. |
-| `dist/new.app.md.html` | Committed distributable | Standalone Full-version HTML (app profile) with HTML, CSS, JS, vendor code and default document embedded. |
+| `build.js` | Deterministic token assembler, minifier and validator | Writes `dist/index.html`; compacts the shell's structural whitespace, the CSS payload and the boot/app scripts through `build/minifier.js`. |
+| `dist/index.html` | Committed distributable | Standalone Full-version HTML (app profile) with HTML, CSS, JS, vendor code and default document embedded — the application served at the mdhtml.online root (`new.app.md.html` in spirit). |
 
 The build manifest is explicit: adding, moving or removing an application source file requires updating `APP_MODULES` in `build.js` and the related architecture description. Module files are not independent runtime modules; their declarations share the private IIFE scope after concatenation. This is a deliberate trade-off to retain local-file operation and a single distributed HTML file without a bundler.
 

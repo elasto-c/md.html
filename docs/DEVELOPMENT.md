@@ -31,7 +31,7 @@ node build.js
 The default output is:
 
 ```text
-dist/new.app.md.html
+dist/index.html
 ```
 
 To write the artifact to another path:
@@ -73,7 +73,7 @@ node build.js
 node build.js
 ```
 
-The two outputs must be byte-identical. The committed `dist/new.app.md.html` must match the source build. CI rebuilds the artifact and checks that `dist/` has no diff; commit the regenerated artifact with the source changes.
+The two outputs must be byte-identical. The committed `dist/index.html` must match the source build. CI rebuilds the artifact and checks that `dist/` has no diff; commit the regenerated artifact with the source changes.
 
 ## Automated verification
 
@@ -94,9 +94,11 @@ npm run verify
 6. `verify_v193_toolbar.js` — unified toolbar, More routes, File/View/Edit grouping, persisted auto-hide, Find visibility/focus, three-state alignment, physical width presets and publication menu policy.
 7. `verify_v194_quality.js` — minifier preservation fixtures (lexer semantics, fixed points, shell regions), embedded-payload and export byte-equality, deterministic double builds, URL-import parser classification and honest message copy, and sticky-header recognition/lifecycle state (geometry-mocked; real pinning is measured by the optional Chromium smoke).
 8. `verify_v195_viewer.js` — the Gallery-Mode media viewer (collection navigation, chrome, counter, gesture/zoom model, badge exclusion), the polished-motion primitives, the one contents grid (sheet header and outline body share one horizontal inset on every form factor) and the document favicon round trip.
-9. `verify_docs.js` — package/runtime/docs version agreement, product claims, verification orchestration and internal documentation links.
+9. `verify_v196_config.js` — the configuration model: fragment parsing and normalisation, the five precedence chains, the compiled-document exception, the artifact capability boundary, print-once, publish-mode surfaces, Raw HTML policy, the persistence retirement and export behaviours.
+10. `verify_v197_index.js` — the v1.9.7 default-document parity (frontmatter parsing and the export setting applied to the embedded default document), the default-document export names (`new.app.md.html` / `new.md.html`), the `dist/index.html` build rename and the repository-organisation pins (reports under `docs/reports/`, `AGENTS.md`, `llms.txt`, the satellite scaffolds).
+11. `verify_docs.js` — package/runtime/docs version agreement, product claims, verification orchestration and internal documentation links.
 
-Each jsdom verifier retains the repository's supported Node engine check. The aggregate runner continues through all nine stages even if one fails and returns a non-zero exit status if any required stage failed. Do not remove or weaken assertions to preserve an historical count; report the actual stage totals from the complete run.
+Each jsdom verifier retains the repository's supported Node engine check. The aggregate runner continues through all eleven stages even if one fails and returns a non-zero exit status if any required stage failed. Do not remove or weaken assertions to preserve an historical count; report the actual stage totals from the complete run.
 
 ## Optional browser compatibility diagnostics
 
@@ -121,7 +123,7 @@ Run the full diagnostic matrix:
 python tools/browser_compat.py --engine all --mode both --require-file
 ```
 
-The runner serves the exact `dist/new.app.md.html` bytes from a local HTTP server and separately navigates to the actual artifact file URL. It does not substitute `page.set_content()` for either mode. `--require-file` makes a blocked file-origin launch a failure; omit it in a constrained local environment only when recording a direct-file skip while still running HTTP mode. A skip is not a file-origin pass. The optional `--mode memory` diagnostic exercises the exact artifact in memory, but it does not validate `file://`, HTTP origin behaviour, durable localStorage or clipboard permissions.
+The runner serves the exact `dist/index.html` bytes from a local HTTP server and separately navigates to the actual artifact file URL. It does not substitute `page.set_content()` for either mode. `--require-file` makes a blocked file-origin launch a failure; omit it in a constrained local environment only when recording a direct-file skip while still running HTTP mode. A skip is not a file-origin pass. The optional `--mode memory` diagnostic exercises the exact artifact in memory, but it does not validate `file://`, HTTP origin behaviour, durable localStorage or clipboard permissions.
 
 The smoke suite covers startup, Markdown/GFM rendering, hierarchical TOC disclosures (the 1.9.4 clean-room drawer: expanded start, collapse-all, the accent-marker active row with `aria-current="location"`, the no-auto-expand dot contract, the static 2px grip, the 1.9.5 form-factor parity (the tablet/phone sheet renders exactly like the desktop drawer), the collection viewer's navigation/chrome/counter, animated dismissals and the favicon round-trip), the print path (the PDF Title metadata), the conditional Share action (visibility from a valid canonical URL, share-sheet invocation and clipboard fallback), Markdown-out metadata parity (download and clipboard), front-matter export and round-trip, Find (including the toolbar auto-hiding with Find open and the docked Find row), tasks, table overflow accessibility, reader settings, import/media behaviour, persistence, export/publication and media-viewer interactions. Browser permission limitations are reported for the affected capability. Playwright WebKit is an engine-level test, not proof of branded Safari; real Safari and Edge require separate manual validation.
 
@@ -134,19 +136,38 @@ The historical `tools/smoke_v187.py`, `tools/smoke_v188.py` and `tools/smoke_v18
 1. Check out the repository and set up Node.js 24.
 2. Install the exact npm graph using `npm ci`.
 3. Build the standalone artifact and verify committed `dist/` parity.
-4. Run `npm run verify`, including the retained source/application suites, v1.9.1 navigation/print, v1.9.2 metadata, v1.9.3 toolbar/reading-control regressions and documentation checks.
+4. Run `npm run verify`, including the retained source/application suites, the v1.9.1–v1.9.7 regression and configuration stages, and the documentation checks.
 5. Upload the canonical HTML build as a workflow artifact.
 
 The Playwright Chromium/Firefox/WebKit workflow remains available through manual `workflow_dispatch`, but it is not called by ordinary CI or the tagged-release workflow. This keeps browser tooling available without making browser installation or origin policy a mandatory build/release dependency.
 
+## Repository organisation and the mdhtml.online payload
+
+Since 1.9.7 the repository follows the *rooted core, packaged satellites, one prose tree* organisation (see [AGENTS.md](../AGENTS.md) for the map):
+
+- **The application stays at the root** — `build.js`, `src/`, `tools/`, the committed `dist/index.html`. Every existing verification pin and public URL keeps working.
+- **All prose lives under `docs/`** — the guides, `docs/api/` (Web Boot API, configuration precedence, the CLI), `docs/spec/` (normative version specs) and `docs/reports/` (the per-version implementation reports, relocated from the repository root; new reports follow `md.html-vX.Y.Z-<kind>-report.md`). The repository root must contain no `*-report.md` files — `tools/verify_docs.js` enforces it.
+- **`AGENTS.md`** is the in-repo operating manual for AI coding agents; **`worker/public/llms.txt`** is the site-root index for remote LLM consumers (served at `https://mdhtml.online/llms.txt` once the Worker is deployed).
+- **The satellites are self-contained scaffolds**: `cli/` (the Go `mdhtml` CLI — command surface fixed by `docs/api/cli.md`, implementation in a later phase), `mcp/` (the MCP server), `skills/` (agent skill bundles, served verbatim), `worker/` (the mdhtml.online Cloudflare Worker), and `tests/golden/` (the cross-transport parity fixtures — the shared contract between the application's export path and the CLI, owned by neither).
+
+The deployable site payload is assembled, never committed:
+
+```bash
+node build.js                 # dist/index.html must exist
+node tools/assemble_site.js   # -> dist/site/ (gitignored)
+```
+
+`tools/assemble_site.js` copies the artifact to `dist/site/index.html`, adds `worker/public/` (llms.txt, robots.txt, favicon), mirrors `docs/` and `skills/`, and — when `dist/cli/` contains release binaries — publishes them under `/cli/vX.Y.Z/` and `/cli/latest/` with `VERSION` and `SHA256SUMS`. The Worker (`worker/wrangler.toml`) serves those assets directly; only non-asset routes (`/mcp`, unknown paths) reach `worker/src/index.js`. Deployment instructions live in `worker/README.md`.
+
 ## Package and version conventions
 
-- `package.json` is version `1.9.6`.
-- `src/js/app/index.js` defines runtime `APP_VERSION` as `1.9.6`.
+- `package.json` is version `1.9.7`.
+- `src/js/app/index.js` defines runtime `APP_VERSION` as `1.9.7`.
 - `build.js` checks package/runtime/README version agreement.
 - The root package owns `build` and `verify` scripts; there is no `npm test` script.
 - `package-lock.json` is the root npm lockfile.
 - Do not add dependencies for source concatenation or browser runtime functionality.
+- The satellites own their toolchains and stay out of the root package: `cli/` has its own `go.mod` (Go module `github.com/elasto-c/md.html/cli`), `mcp/` its own `package.json`, `worker/` its own `wrangler.toml`. No monorepo or workspace plumbing; `npm ci && npm run verify` at the root must remain the complete app-and-docs gate.
 
 ## v1.8.8 intake and source-transform checks
 
@@ -239,7 +260,7 @@ The focused v1.9.2 form regression can also be run against the committed standal
 python tools/smoke_v192_forms.py
 ```
 
-It loads the exact `dist/new.app.md.html` bytes through Playwright with an in-memory storage adapter and a controlled URL-import response. It checks the bare URL field and generic form primitives, toast-only feedback during validation, loading and successful import, the metadata-specific field composition, native date inputs, Save/Cancel state transitions and legacy date preservation. Set `CHROMIUM_PATH` when using a system Chromium executable instead of Playwright's installed browser. This focused test is an optional browser smoke test, not a replacement for `npm run verify` or a claim that direct `file://` navigation was exercised.
+It loads the exact `dist/index.html` bytes through Playwright with an in-memory storage adapter and a controlled URL-import response. It checks the bare URL field and generic form primitives, toast-only feedback during validation, loading and successful import, the metadata-specific field composition, native date inputs, Save/Cancel state transitions and legacy date preservation. Set `CHROMIUM_PATH` when using a system Chromium executable instead of Playwright's installed browser. This focused test is an optional browser smoke test, not a replacement for `npm run verify` or a claim that direct `file://` navigation was exercised.
 
 ## v1.9.2 document metadata verification
 
@@ -316,19 +337,19 @@ Chrome heights are shared: the toolbar and the Find row are both `var(--header-h
 
 ## Versioned standalone release (G2)
 
-The canonical distribution is `dist/new.app.md.html`. The release package helper copies those exact bytes to a versioned asset and writes a standard SHA-256 sidecar; it does not rebuild or modify the HTML:
+The canonical distribution is `dist/index.html`. The release package helper copies those exact bytes to a versioned asset and writes a standard SHA-256 sidecar; it does not rebuild or modify the HTML:
 
 ```bash
-node tools/package_release.js --out ./release-assets --tag v1.9.6
+node tools/package_release.js --out ./release-assets --tag v1.9.7
 cd release-assets
-sha256sum --check md.html-v1.9.6.app.md.html.sha256
+sha256sum --check md.html-v1.9.7.index.html.sha256
 ```
 
-The resulting files are `md.html-v1.9.6.app.md.html` and `md.html-v1.9.6.app.md.html.sha256`. Checksum verification should be performed from the directory containing both files. The helper validates `package.json`, `package-lock.json`, runtime `APP_VERSION`, the canonical `dist/` artifact and the supplied tag before writing assets.
+The resulting files are `md.html-v1.9.7.index.html` and `md.html-v1.9.7.index.html.sha256` (since 1.9.7 the release asset carries the artifact's own filename, `index.html` — the exported default-document artifact `new.app.md.html` keeps its name where it is produced: in the export operations and `mdhtml render new`). Checksum verification should be performed from the directory containing both files. The helper validates `package.json`, `package-lock.json`, runtime `APP_VERSION`, the canonical `dist/` artifact and the supplied tag before writing assets.
 
 `.github/workflows/release.yml` runs when the repository owner pushes a version tag. It rebuilds and verifies the source, checks the public Pages demo's embedded runtime version, packages and checksums the exact canonical HTML, and then opens a **draft release** with the two verified assets attached to the already-pushed tag. The release is always created as a draft: publishing it is a deliberate human step — a maintainer reviews the draft (assets, checksum, notes) and publishes it from the GitHub Releases page. The workflow itself has no publishing path; `gh release create` runs with `--draft`, so an unattended push of a tag can never produce a published release. Cross-engine browser checks remain available separately as an optional manual diagnostic. The workflow does not create or push a tag. Only its final draft-release job has `contents: write`; validation jobs use read-only permissions.
 
-The repository archive does not configure GitHub Pages deployment. Before pushing a release tag, merge the release source to the configured Pages branch, allow the public demo to update, and confirm its runtime version. `tools/check_live_demo.py --expect 1.9.6` performs that check; the demo URL follows the renamed repository and dist artifact (`https://elasto-c.github.io/md.html/dist/new.app.md.html`). The release workflow fails rather than claiming demo parity if the deployed demo is stale or unavailable. No remote release is created as part of local development or ZIP packaging.
+The repository archive does not configure GitHub Pages deployment. Before pushing a release tag, merge the release source to the configured Pages branch, allow the public demo to update, and confirm its runtime version. `tools/check_live_demo.py --expect 1.9.7` performs that check; the demo URL follows the renamed repository and dist artifact (`https://elasto-c.github.io/md.html/dist/index.html`). The release workflow fails rather than claiming demo parity if the deployed demo is stale or unavailable. No remote release is created as part of local development or ZIP packaging.
 
 ## Product-claims verification checklist (G4)
 

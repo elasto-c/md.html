@@ -8,6 +8,7 @@ Thank you for considering a change to md.html. The project is a local-first Mark
 - The modules are ordered source fragments assembled into one private IIFE, not independently loaded browser ES modules. Update `APP_MODULES` in `build.js` when adding, moving or removing a source file.
 - HTML structure belongs in `src/index.html`; styles belong in the existing `src/styles/` files; the built-in sample belongs in `src/content/default-document.md`.
 - Vendored libraries under `src/vendor/` should not be upgraded or modified unless the change requires it and compatibility is established.
+- Prose — guides, API references, specs, reports — belongs under the one `docs/` tree (`docs/reports/` for per-version reports; never at the repository root). AI-agent documentation has its own entry points: `AGENTS.md` at the root and `worker/public/llms.txt` for the served site. The satellites (`cli/`, `mcp/`, `skills/`, `worker/`, `tests/golden/`) are self-contained; keep their toolchains out of the root `package.json`. See [Development](docs/DEVELOPMENT.md) for the full organisation.
 
 ## Development setup
 
@@ -45,7 +46,7 @@ python tools/browser_compat.py --engine all --mode both --require-file
 
 Playwright WebKit is not a claim of branded Safari testing. See [Development](docs/DEVELOPMENT.md) for file-origin reporting, release packaging, checksums and the product-claims checklist.
 
-If a change affects the source/build contract, verify that two consecutive builds are byte-identical and that the committed `dist/new.app.md.html` is updated. Preserve the security boundary for untrusted Markdown, the session-only state model (browser persistence is retired), the `window.MDHtml` interface, the `window.MDHTML_COMPILED` payload contract, `file://` behaviour and single-file distribution.
+If a change affects the source/build contract, verify that two consecutive builds are byte-identical and that the committed `dist/index.html` is updated. Preserve the security boundary for untrusted Markdown, the session-only state model (browser persistence is retired), the `window.MDHtml` interface, the `window.MDHTML_COMPILED` payload contract, `file://` behaviour and single-file distribution.
 
 ## Documentation
 
@@ -55,6 +56,7 @@ Update documentation when user-visible behaviour, source organisation, build ins
 - [Architecture](docs/ARCHITECTURE.md)
 - [Development](docs/DEVELOPMENT.md)
 - [Changelog](CHANGELOG.md)
+- [AGENTS.md](AGENTS.md) — the AI-agent companion to this document
 
 Keep the README as the project landing page rather than duplicating detailed instructions. Do not add release dates or claim a feature exists unless the implementation and validation support it.
 

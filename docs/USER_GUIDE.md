@@ -4,7 +4,7 @@ md.html is a standalone Markdown reader and publisher. Its HTML file contains th
 
 ## Getting started
 
-1. Download the standalone HTML from the [project's Releases page](https://github.com/elasto-c/md.html/releases), or use the repository's committed [`dist/new.app.md.html`](https://github.com/elasto-c/md.html/blob/main/dist/new.app.md.html) build when a tagged release is not yet available.
+1. Download the standalone HTML from the [project's Releases page](https://github.com/elasto-c/md.html/releases), or use the repository's committed [`dist/index.html`](https://github.com/elasto-c/md.html/blob/main/dist/index.html) build when a tagged release is not yet available. The application is also served at the project domain, [mdhtml.online](https://mdhtml.online/).
 2. Open the file in a modern browser. A web server is not required; direct `file://` use is supported, although clipboard permissions vary by engine and origin.
 3. Open **More → File** to open a file, paste Markdown or import a Markdown URL, or pass a document through the [Web Boot API](#web-boot-api). The welcome screen also exposes the same three entry actions.
 
@@ -15,7 +15,7 @@ The compiled artifact you open fixes the maximum capabilities available — no c
 - **Full version (`.app.md.html`)** — the `app` profile. It can operate in `full` or `publish` mode and carries the complete menus: File (with Import and Export groups), View, Edit, Command and Shortcuts.
 - **Publish version (`.md.html`)** — the `publish` profile. It is permanently restricted to `publish` mode: a published document respects the author's authorship. There is no application-supported way to edit the Markdown source or its properties, import replacement content, switch to full mode, or generate a Full version artifact. Reader operations — view preferences, copying, exporting and printing — remain permitted and never modify the document.
 
-When you export from the app you choose which artifact to produce: **File → Export → Full version (.app.md.html)** or **Publish version (.md.html)**.
+When you export from the app you choose which artifact to produce: **File → Export → Full version (.app.md.html)** or **Publish version (.md.html)**. Exporting the compiled *default document* — this app's embedded welcome book — produces the canonical fresh-artifact names, `new.app.md.html` and `new.md.html`; every other document exports under its title-derived name. The same rule will apply to the `mdhtml render new` CLI command ([CLI reference](api/cli.md)).
 
 ## Importing documents (full version)
 
@@ -29,7 +29,7 @@ All import routes use the same media-preparation policy before rendering. See [I
 
 ## Configuration and precedence
 
-Configuration values and the document source come from named sources, resolved per property:
+Configuration values and the document source come from named sources, resolved per property. This section is the summary; the normative reference — including the full parameter/default tables — is [Configuration precedence](api/config-precedence.md).
 
 - **CLI / Web Boot API** — values supplied through URL fragments (`#mdhtml?…`; CLI support is reserved for a later version).
 - **Graphical interface** — values you explicitly select or change during the current session.
@@ -59,7 +59,7 @@ The Web Boot API uses namespaced URL fragments so it never conflicts with ordina
 https://mdhtml.online/#mdhtml?url=https%3A%2F%2Fexample.com%2Fdocument.md&mode=full&v-theme=dark
 ```
 
-(The project domain above is planned, not yet registered.) Parameters may appear in any order and use standard URL parameter parsing; the imported URL must be URL-encoded as a parameter value. Unknown or invalid parameters never interrupt document loading, and duplicate singleton parameters are rejected with a warning.
+The application itself is served as `index.html` at the domain root (`new.app.md.html` in spirit). Parameters may appear in any order and use standard URL parameter parsing; the imported URL must be URL-encoded as a parameter value. Unknown or invalid parameters never interrupt document loading, and duplicate singleton parameters are rejected with a warning. The full parameter reference and per-profile capability table live in [the Web Boot API reference](api/boot-api.md).
 
 | Capability | Full version | Publish version |
 |---|---|---|
@@ -122,12 +122,12 @@ The application does not persist configuration preferences or Markdown documents
 2. **Copy as rendered text** — the rendered document as plain text.
 3. **Raw markdown (.md)** — downloads the same Markdown-out bytes; the label follows an imported extension such as `.mdx`, and an imported `.mdx` keeps its original filename.
 4. **Full version (.app.md.html)** — the entire reader plus the current document as one app-profile artifact: the document is compiled in as an *authored* document (so a Boot API `url` will not replace it), together with your current view and export snapshots as its Compiled configuration layer.
-5. **Publish version (.md.html)** — a publish-profile artifact, permanently in publish mode. The File menu it carries (when included — see below) is restricted to the export operations: **Copy as markdown**, **Copy as rendered text**, **Raw markdown (.md)**, **Publish version (.md.html)** and **Print / save as PDF**. **Document properties** opens a read-only popup — the editing form, its Edit button and the dialog description are removed from the published file, not hidden. Authoring-only Edit and metadata controls, import actions, and full-version export do not exist in a published artifact.
+5. **Publish version (.md.html)** — a publish-profile artifact, permanently in publish mode. The File menu it carries (when included — see below) is restricted to the export operations: **Copy as markdown**, **Copy as rendered text**, **Raw markdown (.md)**, **Publish version (.md.html)** and **Print / save as PDF**. **Document properties** opens a read-only popup — the editing form, its Edit button and the dialog description are removed from the published file, not hidden. Authoring-only Edit and metadata controls, import actions, and full-version export do not exist in a published artifact. Exporting the welcome book downloads the two HTML exports as `new.app.md.html` and `new.md.html`; every other document uses its title-derived name.
 6. **Print / save as PDF** — see [Printing](#reading-workflow).
 
 **Export Settings:**
 
-- **Include markdown frontmatter** (default on) controls whether the document's YAML frontmatter is retained in Markdown-bearing exports — including the Markdown source embedded in HTML exports. With it off, Markdown exports are the body only; metadata already represented in rendered HTML is not removed.
+- **Include markdown frontmatter** (default on) controls whether the document's YAML frontmatter is retained in Markdown-bearing exports — including the Markdown source embedded in HTML exports. With it off, Markdown exports are the body only; metadata already represented in rendered HTML is not removed. The switch governs the embedded default document exactly as it does any other document.
 - **Include FILE Menu in .md.html** (default on) controls whether the published artifact includes its restricted, export-only File menu. It does not grant import, editing, full-mode or additional Boot API capabilities.
 
 Changing export options affects the exported copy only; it never modifies the current document.
