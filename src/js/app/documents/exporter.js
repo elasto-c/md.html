@@ -75,6 +75,27 @@
             );
         },
 
+        /* 1.9.7: exporting the compiled *default document* (this app's
+           welcome book — the document the artifact designates as its
+           default, still open with no GUI selection over it) produces the
+           canonical fresh-artifact names instead of a title-slug stem:
+           the Full version downloads as new.app.md.html and the Publish
+           version as new.md.html. Any other document — including an
+           authored compilation that carries the same book — keeps the
+           title-derived name. */
+        isDefaultDocument: function () {
+            return !!(
+                App.current &&
+                App.current.origin === "embedded" &&
+                Config.compiled &&
+                Config.compiled.docRole === "default"
+            );
+        },
+
+        exportStem: function () {
+            return Exporter.isDefaultDocument() ? "new" : Exporter.fileStem();
+        },
+
         /* R14 / 1.9.6: the entire reader + current document as one Full
            version (.app.md.html) artifact. The pristine boot DOM was
            captured before any mutation; the compiled-configuration script
@@ -144,7 +165,7 @@
             try {
                 Exporter.downloadBlob(
                     html,
-                    Exporter.fileStem() + ".app.md.html",
+                    Exporter.exportStem() + ".app.md.html",
                     "text/html;charset=utf-8",
                 );
                 UI.toast("Full version (.app.md.html) exported");
@@ -167,7 +188,7 @@
             try {
                 Exporter.downloadBlob(
                     html,
-                    Exporter.fileStem() + ".md.html",
+                    Exporter.exportStem() + ".md.html",
                     "text/html;charset=utf-8",
                 );
                 UI.toast("Publish version (.md.html) exported");

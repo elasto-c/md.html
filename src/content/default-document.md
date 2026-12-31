@@ -1,4 +1,3 @@
-
 ---
 title: Welcome to md.html
 author: md.html
@@ -232,7 +231,11 @@ exported HTML is opened:
 - **Full version (.app.md.html)** — this entire reader, with the current
   document baked in as an *authored* compilation, as one portable app file
   you can share or archive. Its readers can still switch it to publish
-  mode through the Boot API or a document's frontmatter.
+  mode through the Boot API or a document's frontmatter. Exporting this
+  welcome book — the compiled *default document* — downloads it as
+  **`new.app.md.html`**, the same artifact a fresh copy of the application
+  ships as (`new.app.md.html` in spirit: the application's own build is
+  served as `index.html`).
 - **Publish version (.md.html)** — a published artifact: permanently in
   publish mode, respecting your authorship. Its File menu (when you
   include it) offers exactly the export operations — Copy as markdown,
@@ -240,7 +243,8 @@ exported HTML is opened:
   and Print / save as PDF — and **Document properties** opens a read-only
   popup. No editing, importing, mode switching or full-version export
   exists in a published artifact; reading preferences, copying, exporting
-  and printing remain and never alter your document.
+  and printing remain and never alter your document. Published from this
+  welcome book, it downloads as **`new.md.html`**.
 - **Print / save as PDF** — paper follows your reading settings (theme,
   size, width, typeface, header accent), right down to the page margins,
   with external links expanded so URLs survive on paper.
@@ -250,7 +254,8 @@ switches: **Include markdown frontmatter** — whether Markdown-bearing
 exports, including the source embedded in HTML exports, keep the document's
 YAML frontmatter — and **Include FILE Menu in .md.html** — whether the
 published artifact carries its restricted, export-only File menu. Both
-affect exported copies only.
+affect exported copies only, and the frontmatter switch governs this
+welcome book exactly as it does any other document.
 
 **Edit HTML metadata** (More → Edit) fills in the page title, author,
 description, publication and modified dates, canonical URL, social preview
