@@ -98,7 +98,7 @@ npm run verify
 10. `verify_v197_index.js` — the v1.9.7 default-document parity (frontmatter parsing and the export setting applied to the embedded default document), the default-document export names (`new.app.md.html` / `new.md.html`), the `dist/index.html` build rename and the repository-organisation pins (reports under `docs/reports/`, `AGENTS.md`, `llms.txt`, the satellite scaffolds).
 11. `verify_docs.js` — package/runtime/docs version agreement, product claims, verification orchestration and internal documentation links.
 
-Each jsdom verifier retains the repository's supported Node engine check. The aggregate runner continues through all eleven stages even if one fails and returns a non-zero exit status if any required stage failed. Do not remove or weaken assertions to preserve an historical count; report the actual stage totals from the complete run.
+Each jsdom verifier retains the repository's supported Node engine check. The aggregate runner continues through all twelve stages even if one fails and returns a non-zero exit status if any required stage failed. Do not remove or weaken assertions to preserve an historical count; report the actual stage totals from the complete run.
 
 ## Language profile and toolchain (v1.9.7 maintenance change)
 
@@ -111,11 +111,14 @@ md.html is implemented in five languages, each with one clear responsibility:
 
 Python and TypeScript were removed as implementation languages in a v1.9.7 maintenance change (no version bump): the browser diagnostics moved from Python Playwright to the npm Playwright package, the thirteen historical version-specific Python smokes were retired with their still-valid coverage consolidated into `tools/browser_compat.js` and `tools/browser_smoke.js`, the two Python browser Find benchmarks were consolidated into `tools/benchmark_browser.js`, the live-demo check became `tools/check_live_demo.js`, and the MCP scaffold became plain JavaScript ESM. Python and TypeScript remain part of md.html's syntax-highlighting vocabulary — the reader still displays user-authored code written in those languages.
 
+The closure of this maintenance change is enforced automatically. A dedicated language-policy verifier, `tools/verify_language_profile.js`, runs as the final required stage of `npm run verify`: it fails if Python or TypeScript implementation sources or toolchain configuration (`requirements*.txt`, `pyproject.toml`, `tsconfig*.json`, `*.tsbuildinfo`, …) reappear in the maintained trees, if an active workflow or package manifest reintroduces Python setup or TypeScript compilation, if the MCP package stops being plain JavaScript ESM, or if the root and MCP Node.js engine ranges drift apart — the MCP package declares the same Node.js engine range as the root package, and the verifier keeps the two identical. It is deliberately not a prose scanner: documentation, code fences and syntax-highlighting examples may legitimately mention the removed languages, which remain supported for user-authored content. CI (`.github/workflows/ci.yml`) and release validation (`.github/workflows/release.yml`) additionally run `bash -n` on the maintained CLI build-matrix script, `cli/scripts/build-all.sh`, so a shell syntax regression is caught on ordinary pushes and pull requests and cannot bypass a tagged release.
+
 The maintained tool inventory under `tools/`:
 
 | Tool | Role |
 |---|---|
 | `verify_all.js`, `verify_v*.js` | the jsdom/source verification stages (the required gate) |
+| `verify_language_profile.js` | the five-language implementation-profile policy check (a required stage of `npm run verify`) |
 | `browser_compat.js` | cross-engine Playwright diagnostic (optional) |
 | `browser_smoke.js` | Chromium interaction/viewport suite (optional) |
 | `benchmark_v188.js` | Node CPU benchmark of the source stages |
