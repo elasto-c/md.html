@@ -9,10 +9,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "check": "tsc -p tsconfig.json --noEmit"
-  },
-  "devDependencies": {
-    "typescript": "^5.7.0"
+    "start": "node src/index.js",
+    "check": "node --check src/index.js"
   }
 }

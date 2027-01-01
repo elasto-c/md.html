@@ -1,6 +1,6 @@
 # mdhtml-mcp — the MCP server
 
-**Status: scaffolded (v1.9.7).** The package layout and tool contract are fixed; the working server lands in a later phase, together with the pure compile core it shares with the CLI.
+**Status: scaffolded (v1.9.7).** The package layout and tool contract are fixed; the working server lands in a later phase, together with the pure compile core it shares with the CLI. Implemented in **plain JavaScript ES modules** (JSDoc for type information) — the v1.9.7 language-profile slimming removed TypeScript from the project's toolchain, and the future implementation stays in JavaScript.
 
 ## What this will be
 
@@ -19,6 +19,7 @@ Transport: **Streamable HTTP** when hosted at `https://mdhtml.online/mcp` (the C
 ```
 mcp/
 ├── package.json     # own toolchain (the root package.json stays app-only)
-├── tsconfig.json
-└── src/index.ts     # the planned tool surface, scaffolded
+└── src/index.js     # the planned tool surface, scaffolded (JavaScript, ESM)
 ```
+
+Run the scaffold status payload with `npm start` (or `node src/index.js`).
