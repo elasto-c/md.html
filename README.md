@@ -59,8 +59,8 @@ The repository is organised for both human and AI-agent contributors — see [AG
 
 - `src/`, `build.js` — the application and its dependency-free single-file assembler (`node build.js` → `dist/index.html`).
 - `docs/` — the one prose tree: guides, the [API references](docs/api/) (Web Boot API, configuration precedence, the CLI), the [normative version specs](docs/spec/) and the per-version [implementation reports](docs/reports/).
-- `tools/` — build, verification (jsdom stages + Chromium smoke), release packaging and site assembly.
-- `cli/`, `mcp/`, `skills/`, `worker/`, `tests/golden/` — the packaged satellites: the `mdhtml` CLI (Go, scaffolded), the MCP server (TypeScript, scaffolded), agent skill bundles, the mdhtml.online Cloudflare Worker, and the cross-transport parity fixtures. Each is self-contained with its own toolchain.
+- `tools/` — build, verification (jsdom stages + the Node Playwright browser diagnostics), release packaging and site assembly.
+- `cli/`, `mcp/`, `skills/`, `worker/`, `tests/golden/` — the packaged satellites: the `mdhtml` CLI (Go, scaffolded), the MCP server (JavaScript, scaffolded), agent skill bundles, the mdhtml.online Cloudflare Worker, and the cross-transport parity fixtures. Each is self-contained with its own toolchain.
 
 ## Distribution and verification
 
