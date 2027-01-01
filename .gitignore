@@ -13,7 +13,7 @@ cli/internal/artifact/shell.html
 # Dependencies (only needed for the verification harness)
 node_modules/
 
-# Screenshots written by the Chromium smoke run (tools/smoke_v173.py)
+# Stray screenshots or scratch output from local tool runs
 tools/*.png
 
 # OS / editor noise

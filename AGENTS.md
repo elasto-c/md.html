@@ -18,10 +18,10 @@ md.html is a **self-contained Markdown reader and publisher in one standalone HT
 | `build.js`, `build/minifier.js` | Dependency-free deterministic assembler. `node build.js` → `dist/index.html`. |
 | `dist/` | The single output root. Only `dist/index.html` is committed; `dist/site/` and `dist/cli/` are generated and gitignored. |
 | `docs/` | **The one prose tree**: `USER_GUIDE.md`, `DEVELOPMENT.md`, `ARCHITECTURE.md`, `api/` (Web Boot API, configuration precedence, CLI), `spec/` (normative version specs), `reports/` (per-version implementation reports). |
-| `tools/` | Verification (`verify_all.js` + `verify_v*.js` jsdom stages, `smoke_v*.py` Chromium smokes, benchmarks), `package_release.js`, `assemble_site.js`, `check_live_demo.py`, `browser_compat.py`. |
+| `tools/` | Verification (`verify_all.js` + `verify_v*.js` jsdom stages, the Node Playwright `browser_compat.js` cross-engine diagnostic and `browser_smoke.js` Chromium suite, `benchmark_browser.js`/`benchmark_v188.js` benchmarks), `package_release.js`, `assemble_site.js`, `check_live_demo.js`. |
 | `tests/golden/` | Cross-transport parity fixtures — the shared contract between the application's export path and the CLI (Phase 3). |
 | `cli/` | The `mdhtml` CLI (Go; scaffolded — implementation lands in a later phase). |
-| `mcp/` | The MCP server (TypeScript; scaffolded). |
+| `mcp/` | The MCP server (JavaScript ESM; scaffolded). |
 | `skills/` | Agent skill bundles (`mdhtml-author`), served verbatim at `https://mdhtml.online/skills/`. |
 | `worker/` | The mdhtml.online Cloudflare Worker: `wrangler.toml`, the thin router, and site-root statics (`llms.txt`, `robots.txt`, favicon). |
 
@@ -35,7 +35,7 @@ npm run verify    # all 11 jsdom stages, aggregated (no stage hides the next)
 
 The committed `dist/index.html` is rebuilt by CI and any drift fails the build. After changing `src/`, run `node build.js` and commit the regenerated artifact with the source change.
 
-Optional browser diagnostics (Playwright): `python tools/smoke_v193.py`, `python tools/browser_compat.py --engine chromium --mode both --require-file`. These are not CI gates.
+Optional browser diagnostics (Node Playwright): `node tools/browser_smoke.js` (Chromium interaction/viewport suite), `node tools/browser_compat.js --engine chromium --mode both --require-file` (cross-engine, file:// + HTTP). These are not CI gates.
 
 ## Contracts you must never break
 

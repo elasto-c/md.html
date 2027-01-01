@@ -100,34 +100,55 @@ npm run verify
 
 Each jsdom verifier retains the repository's supported Node engine check. The aggregate runner continues through all eleven stages even if one fails and returns a non-zero exit status if any required stage failed. Do not remove or weaken assertions to preserve an historical count; report the actual stage totals from the complete run.
 
+## Language profile and toolchain (v1.9.7 maintenance change)
+
+md.html is implemented in five languages, each with one clear responsibility:
+
+- **JavaScript** — the browser application, the deterministic build, all verification and browser automation (Node Playwright), the release/demo checks, the site assembly and the future MCP server.
+- **Go** — the standalone `mdhtml` CLI (scaffolded; its implementation is a separately scoped phase).
+- **HTML/CSS** — the application shell, semantic structure and all presentation.
+- **Shell** — concise build/release orchestration (`cli/scripts/build-all.sh`).
+
+Python and TypeScript were removed as implementation languages in a v1.9.7 maintenance change (no version bump): the browser diagnostics moved from Python Playwright to the npm Playwright package, the thirteen historical version-specific Python smokes were retired with their still-valid coverage consolidated into `tools/browser_compat.js` and `tools/browser_smoke.js`, the two Python browser Find benchmarks were consolidated into `tools/benchmark_browser.js`, the live-demo check became `tools/check_live_demo.js`, and the MCP scaffold became plain JavaScript ESM. Python and TypeScript remain part of md.html's syntax-highlighting vocabulary — the reader still displays user-authored code written in those languages.
+
+The maintained tool inventory under `tools/`:
+
+| Tool | Role |
+|---|---|
+| `verify_all.js`, `verify_v*.js` | the jsdom/source verification stages (the required gate) |
+| `browser_compat.js` | cross-engine Playwright diagnostic (optional) |
+| `browser_smoke.js` | Chromium interaction/viewport suite (optional) |
+| `benchmark_v188.js` | Node CPU benchmark of the source stages |
+| `benchmark_browser.js` | browser-side Find benchmark (optional) |
+| `check_live_demo.js` | release check: the public demo serves the tagged version |
+| `package_release.js` | versioned release asset + SHA-256 sidecar |
+| `assemble_site.js` | mdhtml.online payload assembly |
+
 ## Optional browser compatibility diagnostics
 
 The Playwright compatibility tooling remains available for manual diagnosis and pre-release investigation, but it is **not a mandatory CI or release gate** in this implementation sequence. The automated jsdom/source verification remains the required logic gate. Keep browser results honest: a missing engine or blocked origin is unavailable/skipped, not a pass.
 
-Install the pinned Python Playwright package and browser engines when browser-level diagnosis is needed:
+Since the v1.9.7 language-profile slimming the browser tooling is Node Playwright (the `playwright` driver is a locked root devDependency; `npm ci` installs it). Fetch the browser binaries when browser-level diagnosis is needed:
 
 ```bash
-python -m pip install -r requirements-browser.txt
-python -m playwright install chromium firefox webkit
+npx playwright install chromium firefox webkit
 ```
 
 Run one engine against direct `file://` and local HTTP execution:
 
 ```bash
-python tools/browser_compat.py --engine chromium --mode both --require-file
+node tools/browser_compat.js --engine chromium --mode both --require-file
 ```
 
 Run the full diagnostic matrix:
 
 ```bash
-python tools/browser_compat.py --engine all --mode both --require-file
+node tools/browser_compat.js --engine all --mode both --require-file
 ```
 
-The runner serves the exact `dist/index.html` bytes from a local HTTP server and separately navigates to the actual artifact file URL. It does not substitute `page.set_content()` for either mode. `--require-file` makes a blocked file-origin launch a failure; omit it in a constrained local environment only when recording a direct-file skip while still running HTTP mode. A skip is not a file-origin pass. The optional `--mode memory` diagnostic exercises the exact artifact in memory, but it does not validate `file://`, HTTP origin behaviour, durable localStorage or clipboard permissions.
+The runner serves the exact `dist/index.html` bytes from a local HTTP server and separately navigates to the actual artifact file URL. It does not substitute `page.setContent()` for either mode. `--require-file` makes a blocked file-origin launch a failure; omit it in a constrained local environment only when recording a direct-file skip while still running HTTP mode. A skip is not a file-origin pass. The optional `--mode memory` diagnostic exercises the exact artifact in memory, but it does not validate `file://`, HTTP origin behaviour, durable localStorage or clipboard permissions.
 
-The smoke suite covers startup, Markdown/GFM rendering, hierarchical TOC disclosures (the 1.9.4 clean-room drawer: expanded start, collapse-all, the accent-marker active row with `aria-current="location"`, the no-auto-expand dot contract, the static 2px grip, the 1.9.5 form-factor parity (the tablet/phone sheet renders exactly like the desktop drawer), the collection viewer's navigation/chrome/counter, animated dismissals and the favicon round-trip), the print path (the PDF Title metadata), the conditional Share action (visibility from a valid canonical URL, share-sheet invocation and clipboard fallback), Markdown-out metadata parity (download and clipboard), front-matter export and round-trip, Find (including the toolbar auto-hiding with Find open and the docked Find row), tasks, table overflow accessibility, reader settings, import/media behaviour, persistence, export/publication and media-viewer interactions. Browser permission limitations are reported for the affected capability. Playwright WebKit is an engine-level test, not proof of branded Safari; real Safari and Edge require separate manual validation.
-
-The historical `tools/smoke_v187.py`, `tools/smoke_v188.py` and `tools/smoke_v189.py` scripts remain available as version-specific regressions. The current optional cross-engine diagnostic is `tools/browser_compat.py`.
+Two maintained browser tools share the coverage. `tools/browser_compat.js` (the cross-engine diagnostic) covers startup, the embedded welcome document, CommonMark/GFM rendering, the hierarchical TOC (disclosure independence, skipped levels, duplicate labels, ID collisions, H6 depth, the fold-over-active contract), the print path, Find, tasks, table overflow and keyboard scrolling, reader settings, browser-mediated media loading versus structural stripping, the session-only model (storage stays empty; reload returns to the compiled default), explicit URL/File API/drag-and-drop imports, the standalone and published exports (authoring controls absent from publications), the print action, clipboard (permission-gated), the lightbox, external-request monitoring, storage-denied startup and the one-time boot sweep. `tools/browser_smoke.js` (the Chromium interaction/viewport suite) covers the toolbar and menu contracts, auto-hide with real wheel events, Find docking geometry, S/M/L reading measures, the contents drawer geometry and resize behaviour across form factors, sticky table headers, menu animations, the media collection viewer, the favicon round trip, frontmatter/export round trips, the PDF Title metadata and the v1.9.2 form-surface visuals. Playwright WebKit is an engine-level test, not proof of branded Safari; real Safari and Edge require separate manual validation.
 
 ## CI workflow
 
@@ -199,21 +220,15 @@ On the implementation environment (Node.js 22.16.0), the measured median times w
 
 These are three-run medians after one warmup, using a mixed Markdown corpus with Unicode prose, headings, a table, inline/reference links, inline and fenced code, and media syntax. They measure Node CPU time for the named stages only; they exclude sanitisation, enhancement, DOM construction, browser memory and main-thread scheduling. They provide an implementation-environment reference for the source stages at the selected ceiling. At exactly 10 MiB, scanner, media-strip and Markdown-parse stages together take about 2.34 seconds in this Node run; DOMPurify, enhancement, insertion and browser memory are additional costs. The measurements do not prove that 10 MiB is responsive on every target device, so the ceiling should be revisited if real-device profiling indicates unacceptable delays.
 
-The v1.8.8 browser-targeted smoke script is:
+The v1.8.8 browser-targeted smoke executable (`tools/smoke_v188.py`) was retired with the v1.9.7 language-profile slimming: its U1–U5 URL-engine and import scenarios live on in `tools/verify_refactor.js` and `tools/verify_v189_ui.js`, and its browser-level behaviours (media policy, imports, exports, storage) are covered by `tools/browser_compat.js`.
+
+For browser-side Find measurements on documents with many short text nodes and nested inline formatting, run the consolidated benchmark:
 
 ```bash
-python tools/smoke_v188.py
+node tools/benchmark_browser.js
 ```
 
-It first attempts to open the committed artifact through `file://`. If browser policy blocks that navigation, it falls back to loading the exact artifact HTML through Playwright `set_content` with an in-memory `localStorage` adapter. Media and URL-import network behaviour is stubbed/controlled by the harness. A fallback run exercises the built application in Chromium but does not certify direct `file://` operation. A successful run requires Playwright and its Chromium executable to be installed; a missing browser is an unavailable test, not a pass.
-
-For browser-side Find measurements on documents with many short text nodes and nested inline formatting, run:
-
-```bash
-python tools/benchmark_v188_browser.py
-```
-
-A Chromium 144 run on the implementation environment (headless Linux) measured the median of the middle two of four repeated `MDWebbook.find.run("needle")` calls after rendering each document:
+A Chromium 144 run on the implementation environment (headless Linux) measured the median of the middle two of four repeated `MDWebbook.find.run("needle")` calls after rendering each document — recorded here as the historical v1.8.8-era baseline:
 
 | Source bytes | Median Find query + prior-mark cleanup | Matches (2,000 cap) | Find marks remaining after close |
 |---:|---:|---:|---:|
@@ -234,16 +249,11 @@ The second GitHub Actions log reported 181 passes and 11 failures in the 192-che
 
 ## Retained v1.8.9 reader-interaction regression corpus
 
-The original v1.8.9 refinement added an empty-state clipboard/URL entry point, keyboard and assistive-technology affordances for wide tables, an explicit Find truncation state, and differentiated toast lifetimes. The existing v1.8.8 URL cancellation/timeout/import-ownership implementation is retained and its visible Cancel, Escape, close and retry interactions are checked by the v1.8.9 browser smoke suite. The matching Find benchmark is `tools/benchmark_v189_browser.py`; it measures the built v1.8.9 artifact at the same 100 KB, 500 KB and 1 MB sizes as the v1.8.8 baseline benchmark.
+The original v1.8.9 refinement added an empty-state clipboard/URL entry point, keyboard and assistive-technology affordances for wide tables, an explicit Find truncation state, and differentiated toast lifetimes. The existing v1.8.8 URL cancellation/timeout/import-ownership implementation is retained and its visible Cancel, Escape, close and retry interactions are checked by the v1.8.9 jsdom corpus. The matching browser Find benchmark is the consolidated `tools/benchmark_browser.js`; it measures the current built artifact at the same 100 KB, 500 KB and 1 MB sizes as the historical v1.8.8/v1.8.9 baselines.
 
-Run the release-specific jsdom regressions with the root verification command (`npm run verify`); it includes `tools/verify_v189_ui.js` after the preserved v1.8.8 source and application suites. For actual browser interactions, run:
+Run the release-specific jsdom regressions with the root verification command (`npm run verify`); it includes `tools/verify_v189_ui.js` after the preserved v1.8.8 source and application suites. For actual browser interactions, run `tools/browser_smoke.js` (Chromium) and `tools/browser_compat.js` (cross-engine).
 
-```bash
-python tools/smoke_v189.py
-python tools/benchmark_v189_browser.py
-```
-
-The historical browser smoke and benchmark scripts remain tied to the v1.8.9 artifact and are retained for comparison. The optional `tools/browser_compat.py` diagnostic uses the current built artifact across Chromium, Firefox and WebKit, with file and HTTP origins reported separately. It is not a mandatory CI or release gate. It checks the empty-state entry actions, URL cancellation and retry state, overflow affordances and keyboard scrolling, Find truncation at the 2,000-match boundary, context-sensitive toast dismissal, the hierarchical TOC (including skipped levels, duplicate labels, generated-ID collisions and H6 ancestor expansion), and the print-outline source (no contents page; semantic heading DOM), in addition to the existing U1–U5 scenarios.
+The v1.8.9-era browser smoke and benchmark executables were retired with the v1.9.7 language-profile slimming (their X1–X5 scenarios are preserved in `tools/verify_v189_ui.js`; the still-current browser checks live in the maintained tools). The optional `tools/browser_compat.js` diagnostic uses the current built artifact across Chromium, Firefox and WebKit, with file and HTTP origins reported separately. It is not a mandatory CI or release gate. It checks the empty-state entry actions, URL cancellation and retry state, overflow affordances and keyboard scrolling, Find truncation at the 2,000-match boundary, context-sensitive toast dismissal, the hierarchical TOC (including skipped levels, duplicate labels, generated-ID collisions and H6 ancestor expansion), and the print-outline source (no contents page; semantic heading DOM), in addition to the existing U1–U5 scenarios.
 
 
 ## v1.9.1 navigation and print verification
@@ -254,13 +264,7 @@ No contents page is rendered: the document itself prints, and the browser's prin
 
 The Playwright compatibility tooling remains available for manual diagnosis, but browser compatibility workflows are no longer required CI or release gates in this stage. Missing browser engines or blocked file-origin navigation must still be reported as unavailable/skipped rather than passed.
 
-The focused v1.9.2 form regression can also be run against the committed standalone build:
-
-```bash
-python tools/smoke_v192_forms.py
-```
-
-It loads the exact `dist/index.html` bytes through Playwright with an in-memory storage adapter and a controlled URL-import response. It checks the bare URL field and generic form primitives, toast-only feedback during validation, loading and successful import, the metadata-specific field composition, native date inputs, Save/Cancel state transitions and legacy date preservation. Set `CHROMIUM_PATH` when using a system Chromium executable instead of Playwright's installed browser. This focused test is an optional browser smoke test, not a replacement for `npm run verify` or a claim that direct `file://` navigation was exercised.
+The focused v1.9.2 form regression also ran against the committed standalone build; the functional form/modal contract is owned by `tools/verify_v192_metadata.js`, and the two visual-surface regressions that only a real renderer can see — the recessed URL row and the native calendar-icon visibility, in both light and dark themes — are carried as cases in `tools/browser_smoke.js` ("URL field keeps a distinct surface…", "native calendar icon remains visible…"). The former focused executable (`tools/smoke_v192_forms.py`) was retired with the v1.9.7 language-profile slimming.
 
 ## v1.9.2 document metadata verification
 
@@ -305,12 +309,11 @@ node tools/verify_v193_toolbar.js
 The optional browser-level interaction/viewport diagnostic uses the same canonical distribution:
 
 ```bash
-python -m pip install -r requirements-browser.txt
-python -m playwright install chromium
-python tools/smoke_v193.py
+npx playwright install chromium
+node tools/browser_smoke.js
 ```
 
-The smoke script is an optional browser diagnostic, not a substitute for the required `npm run verify` suite and not a `file://` compatibility claim. It validates the built application in an in-memory Chromium page.
+The smoke script is an optional browser diagnostic, not a substitute for the required `npm run verify` suite and not a `file://` compatibility claim (that is `tools/browser_compat.js`'s job). It loads the built application as a real `file://` document and validates the interaction and viewport surface: toolbar/menu contracts, auto-hide, Find geometry, reading measures, the contents drawer, sticky table headers, the media viewer, exports and the PDF Title metadata.
 
 ### v1.9.3 menu component and state-driven stylesheets
 
@@ -349,7 +352,7 @@ The resulting files are `md.html-v1.9.7.index.html` and `md.html-v1.9.7.index.ht
 
 `.github/workflows/release.yml` runs when the repository owner pushes a version tag. It rebuilds and verifies the source, checks the public Pages demo's embedded runtime version, packages and checksums the exact canonical HTML, and then opens a **draft release** with the two verified assets attached to the already-pushed tag. The release is always created as a draft: publishing it is a deliberate human step — a maintainer reviews the draft (assets, checksum, notes) and publishes it from the GitHub Releases page. The workflow itself has no publishing path; `gh release create` runs with `--draft`, so an unattended push of a tag can never produce a published release. Cross-engine browser checks remain available separately as an optional manual diagnostic. The workflow does not create or push a tag. Only its final draft-release job has `contents: write`; validation jobs use read-only permissions.
 
-The repository archive does not configure GitHub Pages deployment. Before pushing a release tag, merge the release source to the configured Pages branch, allow the public demo to update, and confirm its runtime version. `tools/check_live_demo.py --expect 1.9.7` performs that check; the demo URL follows the renamed repository and dist artifact (`https://elasto-c.github.io/md.html/dist/index.html`). The release workflow fails rather than claiming demo parity if the deployed demo is stale or unavailable. No remote release is created as part of local development or ZIP packaging.
+The repository archive does not configure GitHub Pages deployment. Before pushing a release tag, merge the release source to the configured Pages branch, allow the public demo to update, and confirm its runtime version. `node tools/check_live_demo.js --expect 1.9.7` performs that check; the demo URL follows the renamed repository and dist artifact (`https://elasto-c.github.io/md.html/dist/index.html`). The release workflow fails rather than claiming demo parity if the deployed demo is stale or unavailable. No remote release is created as part of local development or ZIP packaging.
 
 ## Product-claims verification checklist (G4)
 

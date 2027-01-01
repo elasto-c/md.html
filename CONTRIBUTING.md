@@ -29,19 +29,18 @@ npm run build
 npm run verify
 ```
 
-Run the fast browser compatibility gate (Python Playwright and Chromium required):
+Run the fast browser compatibility gate (Node Playwright; the driver is a locked devDependency, `npm ci` installs it — only the browser binaries are fetched separately):
 
 ```bash
-python -m pip install -r requirements-browser.txt
-python -m playwright install chromium
-python tools/browser_compat.py --engine chromium --mode both --require-file
+npx playwright install chromium
+node tools/browser_compat.js --engine chromium --mode both --require-file
 ```
 
 Before a release, install all engines and run the full matrix:
 
 ```bash
-python -m playwright install chromium firefox webkit
-python tools/browser_compat.py --engine all --mode both --require-file
+npx playwright install chromium firefox webkit
+node tools/browser_compat.js --engine all --mode both --require-file
 ```
 
 Playwright WebKit is not a claim of branded Safari testing. See [Development](docs/DEVELOPMENT.md) for file-origin reporting, release packaging, checksums and the product-claims checklist.

@@ -22,21 +22,18 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
+          cache: npm
 
       - name: Build the exact committed artifact
         run: |
           node build.js
           git diff --exit-code --stat -- dist/
 
-      - name: Set up Python browser tooling
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
+      - name: Install locked npm dependencies (Playwright driver)
+        run: npm ci
 
-      - name: Install pinned Playwright tooling and browser engine
-        run: |
-          python -m pip install -r requirements-browser.txt
-          python -m playwright install --with-deps "${{ matrix.engine }}"
+      - name: Install the pinned browser engine
+        run: npx playwright install --with-deps "${{ matrix.engine }}"
 
       - name: Run engine compatibility suite (direct file:// required)
-        run: python tools/browser_compat.py --engine "${{ matrix.engine }}" --mode both --require-file
+        run: node tools/browser_compat.js --engine "${{ matrix.engine }}" --mode both --require-file

@@ -1,6 +1,10 @@
 /**
  * mdhtml MCP server — scaffolded in v1.9.7.
  *
+ * Implemented in plain JavaScript ES modules since the v1.9.7
+ * language-profile slimming (TypeScript tooling was removed from the
+ * project; JSDoc carries the editor-facing type information).
+ *
  * Planned surface (fixed by the project strategy; the working
  * implementation lands in a later phase together with the pure compile
  * core it shares with the CLI):
@@ -19,9 +23,18 @@
  * pinned by the shared fixtures in tests/golden/, exactly as for the CLI.
  */
 
+/**
+ * @typedef {object} ServerInfo
+ * @property {string} name
+ * @property {string} version
+ * @property {"scaffold"} status
+ * @property {string[]} plannedTools
+ */
+
 const SCAFFOLD_NOTICE =
   "mdhtml-mcp: scaffolded in v1.9.7 — the working server lands in a later phase";
 
+/** @type {ServerInfo} */
 export const serverInfo = {
   name: "mdhtml-mcp",
   version: "1.9.7",
@@ -31,9 +44,13 @@ export const serverInfo = {
     "mdhtml_resolve_config",
     "mdhtml_get_docs",
   ],
-} as const;
+};
 
-export function main(): number {
+/**
+ * Print the scaffold status payload. Returns the process exit code.
+ * @returns {number}
+ */
+export function main() {
   console.log(JSON.stringify(serverInfo, null, 2));
   console.error(SCAFFOLD_NOTICE);
   return 0;
