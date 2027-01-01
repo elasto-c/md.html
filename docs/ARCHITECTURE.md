@@ -35,7 +35,7 @@ md.html/
 │   ├── go.mod
 │   ├── cmd/mdhtml/main.go
 │   └── internal/{frontmatter,config,compile,strip,artifact,watch,serve,cli}/
-├── mcp/                          # MCP server (TypeScript; scaffolded)
+├── mcp/                          # MCP server (JavaScript ESM; scaffolded)
 ├── skills/                       # agent skill bundles (mdhtml-author)
 ├── worker/                       # mdhtml.online Cloudflare Worker
 │   ├── wrangler.toml
@@ -86,7 +86,8 @@ md.html/
 ├── tools/
 │   ├── verify_refactor.js
 │   ├── verify_v*.js
-│   ├── smoke_v*.py
+│   ├── browser_compat.js         # Node Playwright cross-engine diagnostic
+│   ├── browser_smoke.js          # Chromium interaction/viewport suite
 │   ├── assemble_site.js
 │   └── package_release.js
 ```
