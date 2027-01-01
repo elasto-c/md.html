@@ -2,7 +2,8 @@
  * Run after build with: node tools/verify_v189_ui.js
  * Uses the assembled artifact and the same Node/jsdom engine contract as
  * verify_refactor.js. Browser-only native scrolling and file:// behaviour
- * are exercised separately by smoke_v189.py.
+ * are exercised separately by the Node Playwright suite
+ * (tools/browser_compat.js, tools/browser_smoke.js).
  */
 "use strict";
 

@@ -4,7 +4,8 @@
 /* v1.9.3 unified-toolbar, More-menu and reading-control regressions.
  * Executes the canonical assembled HTML in jsdom and drives the same
  * public toolbar/settings/find/publication interfaces used by the app.
- * Layout measurements and pointer/touch presentation remain in smoke_v193.py.
+ * Layout measurements and pointer/touch presentation remain in
+ * tools/browser_smoke.js.
  */
 const fs = require("node:fs");
 const path = require("node:path");
