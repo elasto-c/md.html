@@ -26,6 +26,9 @@ jobs:
       - name: Install verification dependencies from lockfile
         run: npm ci
 
+      - name: Validate maintained shell scripts
+        run: bash -n cli/scripts/build-all.sh
+
       - name: Build the artifact (-> dist/)
         run: npm run build
 
