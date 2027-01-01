@@ -28,6 +28,9 @@ jobs:
       - name: Install exact npm dependencies
         run: npm ci
 
+      - name: Validate maintained shell scripts
+        run: bash -n cli/scripts/build-all.sh
+
       - name: Build canonical distribution
         run: npm run build
 
