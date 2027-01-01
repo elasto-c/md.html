@@ -123,7 +123,7 @@ check("v1.9.3 width and publication-help verification use the correct source nod
     development.includes(".container` outer `max-width` expression from `content.css`") &&
     development.includes("first child label independently from its shortcut chips"));
 check("Playwright compatibility tooling is optional, not a CI/release gate",
-    !/browser_compat\.py --engine chromium/.test(ciWorkflow) &&
+    !/browser_compat\.js/.test(ciWorkflow) &&
     !releaseWorkflow.includes("browser-compatibility.yml") &&
     browserWorkflow.includes("workflow_dispatch:") && !browserWorkflow.includes("workflow_call:"));
 
@@ -185,7 +185,9 @@ check("browser compatibility wording distinguishes WebKit from Safari",
     /Playwright WebKit is an engine-level signal, not a claim that branded Safari/i.test(readme) &&
     /Playwright WebKit is an engine-level test and is not proof/i.test(guide));
 check("Playwright compatibility tooling is retained as an optional manual diagnostic",
-    !/browser_compat\.py --engine chromium/.test(ciWorkflow) &&
+    !/browser_compat\.js/.test(ciWorkflow) &&
+    browserWorkflow.includes("node tools/browser_compat.js") &&
+    !/setup-python/.test(browserWorkflow) && !/pip install/.test(browserWorkflow) &&
     browserWorkflow.includes("workflow_dispatch:") &&
     !browserWorkflow.includes("workflow_call:") &&
     !releaseWorkflow.includes("browser-compatibility.yml") &&
@@ -244,7 +246,8 @@ check("the AI-agent surface is documented and pinned",
         const agents = read("AGENTS.md");
         const llms = read("worker/public/llms.txt");
         return fs.existsSync(path.join(ROOT, "cli", "cmd", "mdhtml", "main.go")) &&
-            fs.existsSync(path.join(ROOT, "mcp", "src", "index.ts")) &&
+            fs.existsSync(path.join(ROOT, "mcp", "src", "index.js")) &&
+            !fs.existsSync(path.join(ROOT, "mcp", "tsconfig.json")) &&
             fs.existsSync(path.join(ROOT, "skills", "mdhtml-author", "SKILL.md")) &&
             fs.existsSync(path.join(ROOT, "tests", "golden", "README.md")) &&
             agents.includes("dist/index.html") && agents.includes("--draft") &&

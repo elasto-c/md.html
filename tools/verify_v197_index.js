@@ -304,7 +304,7 @@ check("V17-O3", "the AI-agent surface exists: AGENTS.md, llms.txt, skills, scaff
     "worker/public/llms.txt", "worker/public/robots.txt", "worker/public/favicon.ico",
     "worker/wrangler.toml", "worker/src/index.js",
     "cli/go.mod", "cli/cmd/mdhtml/main.go", "cli/scripts/build-all.sh",
-    "mcp/package.json", "mcp/tsconfig.json", "mcp/src/index.ts",
+    "mcp/package.json", "mcp/src/index.js",
     "skills/mdhtml-author/SKILL.md", "skills/mdhtml-author/references/authoring.md",
     "skills/mdhtml-author/references/compiling.md",
     "tests/golden/README.md", "tests/golden/clean.md", "tests/golden/frontmatter-config.md",
