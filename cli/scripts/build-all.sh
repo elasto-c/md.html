@@ -9,7 +9,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 OUT="${ROOT}/dist/cli"
-VERSION="$(node -p "require('${ROOT}/package.json').version)"
+VERSION="$(node -e 'process.stdout.write(require(process.argv[1]).version)' "${ROOT}/package.json")"
 SHELL_SRC="${ROOT}/dist/index.html"
 EMBED_DST="${ROOT}/cli/internal/artifact"
 MAX_BYTES=12000000 # 12 MB decimal — the hard gate (D7)
